@@ -1,40 +1,54 @@
-"""Replay's Python engine for the proof (REPLAY.md).
+"""Runs one recording in one view, and checks every call it makes.
 
-Runs one recording in one view:
+In the surface view `Engine.run_record` makes each top-level call on the
+real API and checks its result; `calls` are ignored, except that a result
+written as a call stands for that call's result. In the implementation view
+the import hook (replay.hook) also routes every call into a function named
+in `calls`, or a result written as a call, to `Engine.intercept`, which
+checks its receiver, arguments and order, calls the real function, and
+plays the call back (replay.playback) when it raises the not-implemented
+signal. The first failure ends the run (replay.failures).
 
-- surface: the harness makes each top-level call on the real API under test
-  and checks its result; `calls` are ignored, except that a result written as
-  a call stands for that call's result.
-- implementation: the import hook (hook.py) also routes every call into a
-  function named in `calls` or a result written as a call to intercept(),
-  which checks its receiver, arguments and order, calls the real function,
-  and plays the call back when it raises the not-implemented signal.
+## Overview
 
-Returned objects are bound with `set` or copied with `copied`, and checked by
-`check` calls on the object (REPLAY.md "Returned objects"); a played-back
-call returns an object made with object.__new__, or raises an exception made
-as REPLAY.md "Played-back exceptions" says.
+- `Engine(recording_path, view)`
 
-The first failure ends the run.  The result follows REPLAY.md's result
-protocol; `played_back`, `real_calls`, `confirmed`, `checks_run` and
-`checks_skipped` are extra diagnostics.
+  A run of the recording at `recording_path` in `view`.
+
+- `Engine.check_names()`, `Engine.wrap(ids)`
+
+  Before the run: refuse names the imports don't make visible; wrap the
+  functions in `ids` the import hook didn't reach.
+
+- `Engine.run()`, `Engine.result()`
+
+  Run every top-level record; the result, as the result protocol says.
+
+- `Engine.intercept(fid, original, obj, args, kwargs)`
+
+  One call into a function the recording names in `calls`.
+
+## Call shape
+
+python -m replay (replay.__main__) -> Engine.run -> Engine.run_record ->
+the code under test -> the import hook's wrapper -> Engine.intercept
 """
 
-import inspect
 import json
 import os
 import sys
 import types
-import typing
 
 from replay import NotImplemented as ReplayNotImplemented
+from replay.compare import Compare
 from replay.failures import Failures, RecordingError, Stop, ThreadHook, frame_list, jsonable, raise_site
 from replay.hook import FREE
-from replay.compare import Compare
 from replay.imports import Imports
 from replay.matching import Matcher, same_value
 from replay.names import Names
+from replay.playback import Playback
 from replay.recording import MISSING, Recording, compare_calls, dicts, is_call, is_typed
+from replay.result import Tally
 from replay.values import Values
 
 
@@ -49,12 +63,7 @@ class Engine:
     self.view = view
     self.names = Names()      # the names the recording binds, and this record's member checks
     self.failures = Failures()
-    self.verified = 0
-    self.played_back = 0
-    self.real_calls = 0
-    self.confirmed = 0        # copies confirmed
-    self.checks_run = 0
-    self.checks_skipped = 0   # check calls that raised the not-implemented signal
+    self.tally = Tally()      # the counts the result reports
     self.depth = 0            # > 0 while an intercepted function's own code runs
     self.internal = False     # True while Replay itself calls the code (check calls)
     self.own = None           # (owner, attribute) of the top-level call Replay is making, until its wrapper
@@ -67,6 +76,7 @@ class Engine:
     self.values = Values(self.imports, self.names)
     self.compare = Compare(self.values, self.imports, self.call_as_replay)
     self.matcher = Matcher(self.values, self.imports, self.names, self.compare)
+    self.playback = Playback(self.values, self.imports, self.names, self.self_check)
 
   # -- set-up -----------------------------------------------------------------
 
@@ -185,15 +195,8 @@ class Engine:
                         frame_list(site))
 
   def result(self):
-    out = {'status': 'PASS' if self.failure is None else 'FAIL',
-           'verified': self.verified,
-           'expected_interactions': self.expected_interactions(),
-           'played_back': self.played_back, 'real_calls': self.real_calls,
-           'confirmed': self.confirmed, 'checks_run': self.checks_run,
-           'checks_skipped': self.checks_skipped}
-    if self.failure is not None:
-      out.update(self.failure)
-    return out
+    """The run's result, as the result protocol writes it."""
+    return self.tally.result(self.failure, self.expected_interactions())
 
   # -- checks of a call -----------------------------------------------------------
 
@@ -206,7 +209,7 @@ class Engine:
           what = 'is the named object itself' if args[k] is source else f'is a {type(args[k]).__name__}'
           self.fail('copy_mismatch', f'{rec["fn"]}: argument {k + 1} {what}, but the recording declares a '
                     f'copy of {form["copied"]}', call, {'copied': form['copied']}, actual)
-        self.confirmed += 1
+        self.tally.confirmed += 1
 
   def check_outs(self, rec, args, call):
     """After a real call: each out or in/out parameter against its `expected`; its name bound to it."""
@@ -217,22 +220,6 @@ class Engine:
                     f'{jsonable(args[k])!r}', call, form,
                     {'parameter': k + 1, 'value': jsonable(args[k])})
         self.names.assign(form['set'], args[k])
-
-  def write_outs(self, rec, args, call):
-    """After a played-back call: each out or in/out parameter's `expected` written into what was passed."""
-    for k, form in enumerate(rec.get('pargs', [])):
-      if isinstance(form, dict) and 'set' in form and 'expected' in form:
-        target, value = args[k], self.values.build(form, 'expected')
-        self.self_check(form, value, call)
-        if isinstance(target, list):
-          target[:] = value
-        elif isinstance(target, (dict, set)):
-          target.clear()
-          target.update(value)
-        else:
-          raise RecordingError(f'parameter {k + 1}: an out value can be written only into a list, '
-                               'dict or set')
-        self.names.assign(form['set'], target)
 
   def check_result(self, form, actual, call, check=None):
     """Check what a real call returned against its result form; bind, copy, check."""
@@ -281,7 +268,7 @@ class Engine:
       try:
         got = getattr(target, attr)(*args, **kwargs)
       except ReplayNotImplemented:
-        self.checks_skipped += 1
+        self.tally.checks_skipped += 1
         continue
       except Exception as e:  # pylint: disable=broad-except
         self.internal = False
@@ -289,46 +276,8 @@ class Engine:
                   call, chk, {'exception': type(e).__name__}, check=k)
       finally:
         self.internal = False
-      self.checks_run += 1
+      self.tally.checks_run += 1
       self.check_result(chk.get('result', MISSING), got, call, check=k)
-
-  def return_class(self, original):
-    """The class a function's return annotation names, or None."""
-    try:
-      hint = typing.get_type_hints(original).get('return')
-    except Exception:  # pylint: disable=broad-except
-      return None
-    return hint if isinstance(hint, type) else None
-
-  def played_back_value(self, form, original, call):
-    """What a played-back call returns for its result form."""
-    if form is MISSING:
-      return None
-    if isinstance(form, dict) and 'get' in form:
-      return self.names.get(form['get'])
-    if is_typed(form):
-      value = self.values.build(form, 'expected')
-      self.self_check(form, value, call)
-      return value
-    if isinstance(form, dict) and ('set' in form or 'copied' in form):
-      if 'expected' in form:
-        value = self.values.build(form, 'expected')
-        self.self_check(form, value, call)
-      else:
-        cls = self.imports.class_named(form['type']) if 'type' in form else self.return_class(original)
-        if cls is None:
-          raise RecordingError(f'{original.__qualname__}: a played-back object needs a "type", '
-                               'since the function has no return annotation')
-        if inspect.isabstract(cls):
-          raise RecordingError(f'{original.__qualname__}: a played-back {cls.__name__} is abstract; its '
-                               '"type" must name a class that can be built')
-        value = object.__new__(cls)  # no particular state: REPLAY.md "Returned objects"
-      if 'set' in form:
-        self.names.bind(form['set'], value)
-      else:
-        self.names.copied(form['copied'], value, call)
-      return value
-    return self.values.value(form)
 
   # -- exceptions -----------------------------------------------------------------
 
@@ -342,16 +291,6 @@ class Engine:
     if 'msg' in rec and str(exc) != rec['msg']:
       self.fail('exception_mismatch', f'expected the message {rec["msg"]!r}, got {str(exc)!r}',
                 call, {'exception': rec['exception'], 'msg': rec['msg']}, actual)
-
-  def played_back_exception(self, rec):
-    """The exception a played-back call raises (REPLAY.md "Played-back exceptions")."""
-    form = rec['exception']
-    cls = self.imports.exception_class(form)
-    if isinstance(form, dict):  # a value of its type: the real constructor
-      return self.values.build(form, 'value')
-    if 'msg' in rec:
-      return BaseException.__new__(cls, rec['msg'])
-    return BaseException.__new__(cls)
 
   # -- the implementation view's interception -----------------------------------
 
@@ -396,12 +335,12 @@ class Engine:
       if ctor:
         self.fail('not_implemented', f'constructor {fid} raised the not-implemented '
                   'signal', label, exp, actual)
-      self.played_back += 1
-      self.verified += 1
+      self.tally.played_back += 1
+      self.tally.verified += 1
       if 'exception' in exp:
-        raise self.played_back_exception(exp) from None
-      self.write_outs(exp, args, label)
-      value = self.played_back_value(exp.get('result', MISSING), original, label)
+        raise self.playback.exception(exp) from None
+      self.playback.write_outs(exp, args, label)
+      value = self.playback.value(exp.get('result', MISSING), original, label)
       if index == self.result_call:
         self.result_value = value
       return value
@@ -414,11 +353,11 @@ class Engine:
         self.fail('unexpected_exception', f'{fid} raised {type(e).__name__}: {e}', label,
                   exp, dict(actual, exception=type(e).__name__))
       self.check_exception(exp, e, label)
-      self.real_calls += 1
-      self.verified += 1
+      self.tally.real_calls += 1
+      self.tally.verified += 1
       raise
     self.depth -= 1
-    self.real_calls += 1
+    self.tally.real_calls += 1
     if 'exception' in exp:
       self.fail('missing_exception', f'{fid} returned {jsonable(result)!r} instead of raising',
                 label, {'exception': exp['exception']}, {'result': jsonable(result)})
@@ -429,7 +368,7 @@ class Engine:
       self.check_result(exp.get('result', MISSING), result, label)
     if index == self.result_call:
       self.result_value = result
-    self.verified += 1
+    self.tally.verified += 1
     return result
 
   # -- top-level records ----------------------------------------------------------
@@ -512,9 +451,9 @@ class Engine:
       if not is_copy:
         self.fail('copy_mismatch', f'{name} is the object the call returned, not a copy of it',
                   label, {'copied': name}, None, [])
-      self.confirmed += 1
+      self.tally.confirmed += 1
     self.run_checks(rec, None, None)  # the record's own checks, on any bound name, now the call has returned
-    self.verified += 1
+    self.tally.verified += 1
     self.top = None
 
   def run(self):
