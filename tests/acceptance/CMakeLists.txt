@@ -89,6 +89,7 @@ set(LANG_HOME_cpp ${REPLAY_HOME})
 set(LANG_HOME_python ${PYTHON_HOME}/replay)
 foreach(lang ${REPLAY_LANGS})
   file(GLOB_RECURSE LANG_FILES_${lang} ${PROOF}/${lang}/src/* ${LANG_HOME_${lang}}/*)
+  list(FILTER LANG_FILES_${lang} EXCLUDE REGEX "/__pycache__/")  # what running Python leaves, not sources
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${HARNESS}/cases-${lang}.jsonl)
   execute_process(COMMAND ${Python3_EXECUTABLE} ${HARNESS}/list_cases.py ${lang} "${tags}"
                           ${CMAKE_BINARY_DIR}/cases-${lang}.cmake ${CMAKE_BINARY_DIR}/env
