@@ -20,10 +20,8 @@ protocol; `played_back`, `real_calls`, `confirmed`, `checks_run` and
 `checks_skipped` are extra diagnostics.
 """
 
-import copy
 import inspect
 import json
-import math
 import os
 import sys
 import types
@@ -32,26 +30,12 @@ import typing
 from replay import NotImplemented as ReplayNotImplemented
 from replay.failures import Failures, RecordingError, Stop, ThreadHook, frame_list, jsonable, raise_site
 from replay.hook import FREE
+from replay.compare import Compare
 from replay.imports import Imports
+from replay.matching import Matcher, same_value
 from replay.names import Names
-from replay.recording import (MISSING, QUALIFIERS, Recording, compare_calls, dicts, is_call, is_symbol, is_typed,
-                              placeholder, type_only)
-
-
-def same_value(expected, actual):
-  """Exact comparison of a JSON value with a Python value."""
-  if isinstance(expected, bool) or isinstance(actual, bool):
-    return type(expected) is type(actual) and expected == actual
-  if isinstance(expected, (int, float)):
-    return type(actual) is type(expected) and expected == actual
-  if expected is None:
-    return actual is None
-  if isinstance(expected, str):
-    return isinstance(actual, str) and expected == actual
-  if isinstance(expected, list):
-    return (isinstance(actual, list) and len(actual) == len(expected)
-            and all(same_value(e, a) for e, a in zip(expected, actual)))
-  return False
+from replay.recording import MISSING, Recording, compare_calls, dicts, is_call, is_typed
+from replay.values import Values
 
 
 class Engine:
@@ -80,7 +64,9 @@ class Engine:
     self.result_call = None   # index in self.expected of the result written as a call
     self.result_value = MISSING
     self.imports = Imports()  # the recording's names, as its imports make them visible
-    self.compare_index = None  # the call of a compare list a value failed, for the report
+    self.values = Values(self.imports, self.names)
+    self.compare = Compare(self.values, self.imports, self.call_as_replay)
+    self.matcher = Matcher(self.values, self.imports, self.names, self.compare)
 
   # -- set-up -----------------------------------------------------------------
 
@@ -117,132 +103,35 @@ class Engine:
           if bound is original:
             self.namespace[name] = vars(owner)[attr]
 
-  def value(self, form):
-    """The Python value a recorded value stands for; forms nest (REPLAY.md "Values")."""
-    if is_symbol(form):
-      return self.imports.symbol(form['symbol'])
-    if is_typed(form):
-      return self.build_value(form, 'value' if 'value' in form else 'expected')
-    if isinstance(form, dict) and 'get' in form:
-      return self.names.get(form['get'])
-    if isinstance(form, list):
-      return [self.value(e) for e in form]
-    if isinstance(form, dict):
-      return {k: self.value(v) for k, v in form.items()}
-    return form
+  def call_as_replay(self, fn, args, kwargs):
+    """Replay's own call into the code under test, such as a comparator: its calls go unmatched. A
+    comparator can't be played back, so the not-implemented signal from one is a FAIL, as at the surface."""
+    was, self.internal = self.internal, True
+    try:
+      return fn(*args, **kwargs)
+    except ReplayNotImplemented as e:
+      self.internal = was
+      site = raise_site(e)
+      name = site.f_code.co_qualname
+      self.fail('not_implemented', f'{name} is not implemented', None, None, {'fn': name},
+                frame_list(site))
+    finally:
+      self.internal = was
 
-  def build_value(self, form, key):
-    """A typed form's value: T(v) from `key`, or T(*pargs); an `epsilon` form's number; a function, for
-    {"type": "function", "value": "less"}."""
-    if 'type' not in form:
-      return self.value(form.get(key))
-    if form['type'] == 'function':  # a function passed as a value (REPLAY.md "Arguments")
-      fn = self.imports.lookup(form[key]) if isinstance(form.get(key), str) else MISSING
-      if not callable(fn):
-        raise RecordingError(f'{json.dumps(form)}: "{key}" must name a function the recording\'s imports '
-                             'make visible')
-      return fn
-    cls = self.imports.class_named(form['type'])
-    if 'pargs' in form:
-      return cls(*[self.value(a) for a in form['pargs']])
-    if key not in form:
-      return None
-    return cls(self.value(form[key]))
-
-  def typed_matches(self, form, actual, key):
-    """Whether a value matches a typed form's `key`: its type exactly, then by `compare`, within
-    `epsilon`, or by value; a function, by being that function."""
-    if form.get('type') == 'function':
-      return actual is self.build_value(form, key) if key in form else callable(actual)
-    cls = self.imports.class_named(form['type']) if 'type' in form else None
-    if cls is not None and type(actual) is not cls:
-      return False
-    if 'compare' in form and (key == 'expected' or 'expected' not in form):
-      return self.compare_matches(form, actual, key)
-    if 'epsilon' in form:
-      return (isinstance(actual, (int, float)) and not isinstance(actual, bool)
-              and abs(actual - form[key]) <= form['epsilon'])
-    if cls is None:  # an in/out parameter's value going in, beside a compare of its expected: equality,
-      return self.matches(form[key], actual)  # or the compare of its own, when `value` is written with one
-    if key not in form and 'pargs' not in form:
-      return True
-    want = self.build_value(form, key)
-    if cls is float and math.isnan(want):
-      return math.isnan(actual)
-    return actual == want
-
-  def compare_matches(self, form, actual, key):
-    """Whether every call in a form's `compare`, its placeholders filled in, returns what its `result` says.
-
-    `{"use": "actual"}` stands for the actual value, and `{"use": "expected"}` or
-    `{"use": "value"}` for the form's own value under that key. A comparator
-    can't be played back, so one that raises the not-implemented signal is a
-    FAIL, as at the surface; any other exception from it is an ERROR. In a
-    list, the first call that fails is noted for the report.
-    """
-    self.compare_index = None
-    calls = compare_calls(form)
-    for index, cmp in enumerate(calls, 1):
-
-      def arg(a, cmp=cmp):
-        kind = placeholder(a)
-        if kind == 'actual':
-          return actual
-        if kind is not None:
-          if kind not in form:
-            raise RecordingError(f'compare {cmp["fn"]}: {{"use": "{kind}"}} names a "{kind}" the form '
-                                 'doesn\'t have')
-          return self.build_value(form, kind)
-        return self.value(a)
-
-      fn = self.imports.comparer(cmp['fn'])
-      args = [arg(a) for a in cmp.get('pargs', [])]
-      kwargs = {k: arg(v) for k, v in cmp.get('nargs', {}).items()}
-      was, self.internal = self.internal, True
-      try:
-        got = fn(*args, **kwargs)
-      except ReplayNotImplemented as e:
-        self.internal = was
-        site = raise_site(e)
-        name = site.f_code.co_qualname
-        self.fail('not_implemented', f'{name} is not implemented', None, None, {'fn': name},
-                  frame_list(site))
-      except Exception as e:  # pylint: disable=broad-except
-        raise RecordingError(f'compare {cmp["fn"]} raised {type(e).__name__}: {e}') from e
-      finally:
-        self.internal = was
-      if not self.result_matches(cmp['result'], got):
-        if isinstance(form['compare'], list):
-          self.compare_index = index
-        return False
-    return True
+  @property
+  def compare_index(self):
+    """The call of a compare list a value failed, for the report."""
+    return self.compare.index
 
   def self_check(self, form, value, call):
     """Before a played-back value goes to the code under test: it must pass its form's own `compare`, or the
     recording contradicts itself (REPLAY.md "Values"). A real value is checked by the `compare` itself."""
     if not isinstance(form, dict) or 'compare' not in form or 'expected' not in form:
       return
-    if not self.compare_matches(form, value, 'expected'):
+    if not self.matcher.compare_matches(form, value, 'expected'):
       where = '' if self.compare_index is None else f' (call {self.compare_index} of the list)'
       raise RecordingError(f'recording line {self.top + 2}, call {call}: {json.dumps(form["expected"])} fails '
                            f'its own compare{where}')
-
-  def result_matches(self, form, actual):
-    """Whether a compare call's result matches its `result`: a value, or a compare of its own."""
-    if is_typed(form):
-      return self.typed_matches(form, actual, 'expected')
-    return self.plain_matches(form, actual)
-
-  def plain_matches(self, form, actual):
-    """Whether a value matches a plain form: the constant a `symbol` names, an array whose elements are
-    each a position of their own, as `[{"get": "b1"}, 3]` (REPLAY.md "Result"), or a JSON value, exactly."""
-    if is_symbol(form):
-      want = self.imports.symbol(form['symbol'])
-      return type(actual) is type(want) and actual == want
-    if isinstance(form, list):
-      return (isinstance(actual, list) and len(actual) == len(form)
-              and all(self.matches(e, a) for e, a in zip(form, actual)))
-    return same_value(form, actual)
 
   def check_names(self):
     """Every function, class and constant a record names must exist: ERROR otherwise."""
@@ -306,48 +195,7 @@ class Engine:
       out.update(self.failure)
     return out
 
-  # -- names and values ---------------------------------------------------------
-
-  def argument(self, form):
-    """The value the harness passes: in, typed, or an out or in/out container it checks afterwards."""
-    if isinstance(form, dict) and 'get' in form:
-      return self.names.get(form['get'])
-    if isinstance(form, dict) and 'copied' in form:  # a copy of a bound object, the harness's own
-      made = copy.copy(self.names.get(form['copied']))
-      self.names.note_copy_made(form['copied'], made)  # calls on it are listed under the name (REPLAY.md "Names")
-      return made
-    if isinstance(form, dict) and 'set' in form:  # out or in/out: a container the function fills
-      if 'value' in form:
-        return self.build_value(form, 'value')
-      empty = self.build_value(form, 'expected') if 'type' in form else form.get('expected')
-      return type(empty)() if isinstance(empty, (list, dict, set)) else None
-    if type_only(form):  # a value of its type, such as a callable object, built with no arguments
-      return self.build_value(dict(form, pargs=[]), 'value')
-    return self.value(form)
-
-  def matches(self, form, actual):
-    """Whether an actual argument matches its recorded form."""
-    if isinstance(form, dict) and 'get' in form:
-      want = self.names.get(form['get'])
-      return want is actual if not isinstance(want, (int, float, str, bool, type(None))) \
-          else same_value(want, actual)
-    if isinstance(form, dict) and 'copied' in form:  # checked by check_copies, as copy_mismatch
-      return True
-    if isinstance(form, dict) and 'set' in form:  # out or in/out: only what goes in is checked here
-      if 'value' not in form:
-        return True
-      if any(k in form for k in QUALIFIERS):
-        return self.typed_matches(form, actual, 'value')
-      return self.matches(form['value'], actual)  # a form of its own, such as one with a compare
-    if is_typed(form):
-      return self.typed_matches(form, actual, 'value')
-    return self.plain_matches(form, actual)
-
-  def out_matches(self, form, actual):
-    """Whether an out parameter's value afterwards matches its `expected`."""
-    if any(k in form for k in QUALIFIERS):
-      return self.typed_matches(form, actual, 'expected')
-    return self.plain_matches(form['expected'], actual)
+  # -- checks of a call -----------------------------------------------------------
 
   def check_copies(self, rec, args, call, actual):
     """Each argument recorded as a copy must not be the named object (REPLAY.md "Names")."""
@@ -364,7 +212,7 @@ class Engine:
     """After a real call: each out or in/out parameter against its `expected`; its name bound to it."""
     for k, form in enumerate(rec.get('pargs', [])):
       if isinstance(form, dict) and 'set' in form:
-        if 'expected' in form and not self.out_matches(form, args[k]):
+        if 'expected' in form and not self.matcher.out_matches(form, args[k]):
           self.fail('out_mismatch', f'parameter {k + 1}: expected {form["expected"]!r}, got '
                     f'{jsonable(args[k])!r}', call, form,
                     {'parameter': k + 1, 'value': jsonable(args[k])})
@@ -374,7 +222,7 @@ class Engine:
     """After a played-back call: each out or in/out parameter's `expected` written into what was passed."""
     for k, form in enumerate(rec.get('pargs', [])):
       if isinstance(form, dict) and 'set' in form and 'expected' in form:
-        target, value = args[k], self.build_value(form, 'expected')
+        target, value = args[k], self.values.build(form, 'expected')
         self.self_check(form, value, call)
         if isinstance(target, list):
           target[:] = value
@@ -392,12 +240,12 @@ class Engine:
       return
     got = {'result': jsonable(actual)}
     if isinstance(form, dict) and 'get' in form:
-      if not self.matches(form, actual):
+      if not self.matcher.matches(form, actual):
         self.fail('result_mismatch', f'expected the value bound to {form["get"]}, '
                   f'got {jsonable(actual)!r}', call, form, got, check=check)
       return
     if isinstance(form, dict) and ('set' in form or 'copied' in form):
-      if 'expected' in form and not self.out_matches(form, actual):
+      if 'expected' in form and not self.matcher.out_matches(form, actual):
         self.fail('result_mismatch', f'expected {form["expected"]!r}, got {jsonable(actual)!r}',
                   call, form, got, check=check)
       if 'type' in form and 'expected' not in form and type(actual) is not self.imports.class_named(form['type']):
@@ -409,7 +257,7 @@ class Engine:
         self.names.copied(form['copied'], actual, call)
       self.run_checks(form, actual, call)
       return
-    if not (self.typed_matches(form, actual, 'expected') if is_typed(form) else self.plain_matches(form, actual)):
+    if not (self.matcher.typed_matches(form, actual, 'expected') if is_typed(form) else self.matcher.plain_matches(form, actual)):
       self.fail('result_mismatch', f'expected {form!r}, got {jsonable(actual)!r}',
                 call, form, got, check=check)
 
@@ -427,8 +275,8 @@ class Engine:
       obj_name = chk.get('obj', {}).get('get')
       target = subject if obj_name == name else self.names.get(obj_name)
       _, attr = self.imports.resolve(chk['fn'])
-      args = [self.argument(a) for a in chk.get('pargs', [])]
-      kwargs = {key: self.argument(v) for key, v in chk.get('nargs', {}).items()}
+      args = [self.values.argument(a) for a in chk.get('pargs', [])]
+      kwargs = {key: self.values.argument(v) for key, v in chk.get('nargs', {}).items()}
       self.internal = True
       try:
         got = getattr(target, attr)(*args, **kwargs)
@@ -459,12 +307,12 @@ class Engine:
     if isinstance(form, dict) and 'get' in form:
       return self.names.get(form['get'])
     if is_typed(form):
-      value = self.build_value(form, 'expected')
+      value = self.values.build(form, 'expected')
       self.self_check(form, value, call)
       return value
     if isinstance(form, dict) and ('set' in form or 'copied' in form):
       if 'expected' in form:
-        value = self.build_value(form, 'expected')
+        value = self.values.build(form, 'expected')
         self.self_check(form, value, call)
       else:
         cls = self.imports.class_named(form['type']) if 'type' in form else self.return_class(original)
@@ -480,7 +328,7 @@ class Engine:
       else:
         self.names.copied(form['copied'], value, call)
       return value
-    return self.value(form)
+    return self.values.value(form)
 
   # -- exceptions -----------------------------------------------------------------
 
@@ -500,7 +348,7 @@ class Engine:
     form = rec['exception']
     cls = self.imports.exception_class(form)
     if isinstance(form, dict):  # a value of its type: the real constructor
-      return self.build_value(form, 'value')
+      return self.values.build(form, 'value')
     if 'msg' in rec:
       return BaseException.__new__(cls, rec['msg'])
     return BaseException.__new__(cls)
@@ -529,13 +377,13 @@ class Engine:
     if obj is FREE:
       if 'obj' in exp:
         raise RecordingError(f'{fid} is a free function: it takes no obj')
-    elif not ctor and not self.matches(exp.get('obj', {}), obj) \
+    elif not ctor and not self.matcher.matches(exp.get('obj', {}), obj) \
         and self.names.copy_made(exp.get('obj', {}).get('get')) is not obj:  # or the copy made of it
       self.fail('receiver_mismatch', f'{fid} was called on another object', label,
                 exp, actual)
     want = exp.get('pargs', [])
     self.check_copies(exp, args, label, actual)
-    if len(want) != len(args) or not all(self.matches(w, a) for w, a in zip(want, args)) \
+    if len(want) != len(args) or not all(self.matcher.matches(w, a) for w, a in zip(want, args)) \
         or exp.get('nargs', {}) != kwargs:
       self.fail('argument_mismatch', f'{fid} expected {want}, got {actual["pargs"]}',
                 label, {'fn': exp['fn'], 'pargs': want}, actual)
@@ -602,8 +450,8 @@ class Engine:
     free = isinstance(owner, types.ModuleType)
     if free and 'obj' in rec:
       raise RecordingError(f'{rec["fn"]} is a free function: it takes no obj')
-    args = [self.argument(a) for a in rec.get('pargs', [])]
-    kwargs = {k: self.argument(v) for k, v in rec.get('nargs', {}).items()}
+    args = [self.values.argument(a) for a in rec.get('pargs', [])]
+    kwargs = {k: self.values.argument(v) for k, v in rec.get('nargs', {}).items()}
     raised = None
     actual = None
     self.own = (owner, attr)
