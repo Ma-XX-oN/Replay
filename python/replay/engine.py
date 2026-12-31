@@ -29,31 +29,14 @@ import operator
 import os
 import re
 import sys
-import threading
 import types
 import typing
 
 from replay import NotImplemented as ReplayNotImplemented
+from replay.failures import Failures, RecordingError, Stop, ThreadHook, frame_list, jsonable, raise_site
 from replay.hook import FREE
 
-ENGINE_DIR = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.abspath(os.getcwd())  # the repository root, where the runner runs
 MISSING = object()
-
-
-class Stop(BaseException):
-  """Unwinds the code under test after the first failure.
-
-  A BaseException, so the code under test's own `except Exception` can't
-  catch it.
-  """
-
-
-class RecordingError(BaseException):
-  """The recording is invalid, or names something the code doesn't have: ERROR.
-
-  A BaseException too, since it can be raised while the code under test runs.
-  """
 
 
 def without_notes(value):
@@ -196,40 +179,6 @@ def check_forms(rec, number):
                              'value, or a compare of its own, as its result')
 
 
-def jsonable(value):
-  """A value as it can appear in a result file."""
-  try:
-    json.dumps(value)
-    return value
-  except TypeError:
-    return f'<{type(value).__name__} at {id(value):#x}>'
-
-
-def frame_list(frame):
-  """Frames of the code under test, innermost first, from a frame object.
-
-  Only those under the repository root and outside Replay: a failure found by
-  the harness's own checks has none, rather than the standard library's.
-  """
-  frames = []
-  while frame is not None:
-    name = frame.f_code.co_filename  # "<frozen runpy>" for a frozen module: no file
-    path = os.path.abspath(name)
-    if not name.startswith('<') and path.startswith(ROOT) and not path.startswith(ENGINE_DIR):
-      frames.append({'file': path, 'line': frame.f_lineno, 'column': None,
-                     'function': frame.f_code.co_qualname})
-    frame = frame.f_back
-  return frames
-
-
-def raise_site(exc):
-  """The innermost frame of an exception's traceback."""
-  tb = exc.__traceback__
-  while tb.tb_next is not None:
-    tb = tb.tb_next
-  return tb.tb_frame
-
-
 class Engine:
   """Playback and verification state for one recording in one view."""
 
@@ -244,7 +193,7 @@ class Engine:
                              'to move objects, and Python has none')
     self.view = view
     self.names = {}           # plain and dotted names -> bound object or value
-    self.failure = None
+    self.failures = Failures()
     self.verified = 0
     self.played_back = 0
     self.real_calls = 0
@@ -505,6 +454,11 @@ class Engine:
 
   # -- failures and results -----------------------------------------------------
 
+  @property
+  def failure(self):
+    """The run's first failure, or None."""
+    return self.failures.first
+
   def fail(self, reason, message, call=None, expected=None, actual=None, frames=None, check=None):
     """Record the failure, unless one came first, and unwind the code under test."""
     self.record_failure(reason, message, call, expected, actual,
@@ -512,40 +466,17 @@ class Engine:
     raise Stop()
 
   def record_failure(self, reason, message, call, expected, actual, frames, check=None):
-    """Record a failure, unless one came first. On a thread the code under test started, a failure
-    unwinds only that thread (REPLAY.md "Behavioural boundaries"), and the call waiting for it may then
-    fail some other way, which mustn't replace it."""
-    if self.failure is not None:
-      return
-    failure = {'reason': reason, 'message': message}
-    if self.top is not None:
-      failure['interaction'] = self.top + 1
-    if call is not None:
-      failure['call'] = call
-    if check is not None:
-      failure['check'] = check
-    if self.compare_index is not None:
-      failure['compare'] = self.compare_index
-    if expected is not None:
-      failure['expected'] = expected
-    if actual is not None:
-      failure['actual'] = actual
-    failure['stack'] = frames
-    self.failure = failure
+    """Record a failure, unless one came first, in the record running and the compare call it failed."""
+    self.failures.record(reason, message, interaction=None if self.top is None else self.top + 1, call=call,
+                         check=check, compare=self.compare_index, expected=expected, actual=actual, stack=frames)
 
-  def thread_exception(self, args):
-    """threading.excepthook while a run lasts: an exception that ends a thread the code under test started.
-    Stop ends it quietly, its failure recorded; the not-implemented signal there, with no wrapper to play
-    the call back, is the run's FAIL, as at the surface; anything else is Python's to report."""
-    if issubclass(args.exc_type, Stop):
-      return
-    if issubclass(args.exc_type, ReplayNotImplemented):
-      site = raise_site(args.exc_value)
-      fn = site.f_code.co_qualname
-      self.record_failure('not_implemented', f'{fn} is not implemented', None, None, {'fn': fn},
-                          frame_list(site))
-      return
-    self.python_thread_hook(args)
+  def thread_signal(self, exc):
+    """The not-implemented signal ended a thread the code under test started: with no wrapper there to
+    play the call back, the run's FAIL, as at the surface."""
+    site = raise_site(exc)
+    fn = site.f_code.co_qualname
+    self.record_failure('not_implemented', f'{fn} is not implemented', None, None, {'fn': fn},
+                        frame_list(site))
 
   def result(self):
     out = {'status': 'PASS' if self.failure is None else 'FAIL',
@@ -966,12 +897,9 @@ class Engine:
 
   def run(self):
     """Run every top-level record, stopping at the first failure."""
-    self.python_thread_hook = threading.excepthook
-    threading.excepthook = self.thread_exception
-    try:
-      for index, rec in enumerate(self.records):
-        self.run_record(index, rec)
-    except Stop:
-      pass
-    finally:
-      threading.excepthook = self.python_thread_hook
+    with ThreadHook(self.thread_signal):
+      try:
+        for index, rec in enumerate(self.records):
+          self.run_record(index, rec)
+      except Stop:
+        pass

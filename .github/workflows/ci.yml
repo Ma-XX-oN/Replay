@@ -76,6 +76,10 @@ jobs:
             ${{ matrix.packages }}-toolchain
             ${{ matrix.packages }}-cmake
             ${{ matrix.packages }}-ninja
+      # Replay's unit tests, on setup-python's Python, in every job.
+      - name: Unit tests
+        shell: bash
+        run: PYTHONPATH=python python -m unittest discover -s tests/unit/python -t tests/unit/python
       - name: Run the acceptance cases
         shell: bash
         run: |
