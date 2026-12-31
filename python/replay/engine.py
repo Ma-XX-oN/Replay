@@ -20,7 +20,6 @@ protocol; `played_back`, `real_calls`, `confirmed`, `checks_run` and
 `checks_skipped` are extra diagnostics.
 """
 
-import builtins
 import copy
 import inspect
 import json
@@ -33,10 +32,9 @@ import typing
 from replay import NotImplemented as ReplayNotImplemented
 from replay.failures import Failures, RecordingError, Stop, ThreadHook, frame_list, jsonable, raise_site
 from replay.hook import FREE
-from replay.recording import (OPERATORS, QUALIFIERS, Recording, compare_calls, dicts, is_call, is_symbol, is_typed,
+from replay.imports import Imports
+from replay.recording import (MISSING, QUALIFIERS, Recording, compare_calls, dicts, is_call, is_symbol, is_typed,
                               placeholder, type_only)
-
-MISSING = object()
 
 
 def same_value(expected, actual):
@@ -83,7 +81,7 @@ class Engine:
     self.result_value = MISSING
     self.members = []         # dotted names bound in this record, checked when it ends
     self.copies = []          # (dotted name, source, call label) copied in this record
-    self.namespace = {}       # what the recording's imports bound: its names resolve here
+    self.imports = Imports()  # the recording's names, as its imports make them visible
     self.compare_index = None  # the call of a compare list a value failed, for the report
 
   # -- set-up -----------------------------------------------------------------
@@ -98,46 +96,21 @@ class Engine:
   def expected_interactions(self):
     return self.recording.expected_interactions(self.implementation())
 
-  def lookup_name(self, dotted):
-    """What a dotted name means after the recording's imports, or MISSING."""
-    first, *rest = dotted.split('.')
-    value = self.namespace.get(first, getattr(builtins, first, MISSING))
-    for part in rest:
-      if value is MISSING:
-        break
-      value = getattr(value, part, MISSING)
-    return value
+  @property
+  def namespace(self):
+    """What the recording's imports bound: its names resolve here."""
+    return self.imports.namespace
 
-  def resolve(self, fid):
-    """(owner, attribute) for an identifier: a class's function, such as Stack.push, or a free function,
-    such as less or chooser.less, whose owner is its module; ERROR if unknown."""
-    owner_name, _, attr = fid.rpartition('.')
-    if owner_name:
-      owner = self.lookup_name(owner_name)
-      if isinstance(owner, type) and attr in vars(owner):
-        return owner, attr
-      if isinstance(owner, types.ModuleType) and inspect.isfunction(vars(owner).get(attr)):
-        return owner, attr
-    else:
-      fn = self.lookup_name(attr)
-      module = sys.modules.get(getattr(fn, '__module__', None) or '')
-      if inspect.isfunction(fn) and module is not None and vars(module).get(fn.__name__) is fn:
-        return module, fn.__name__
-    raise RecordingError(f'{fid} is not a function the recording\'s imports make visible')
-
-  def class_named(self, name):
-    """A class the recording's imports make visible, or a built-in one; ERROR if unknown."""
-    cls = self.lookup_name(name)
-    if not isinstance(cls, type):
-      raise RecordingError(f'{name} is not a class the recording\'s imports make visible')
-    return cls
+  @namespace.setter
+  def namespace(self, namespace):
+    self.imports.namespace = namespace
 
   def wrap(self, ids):
     """Wrap, through their names, intercepted functions the import hook didn't reach. A free function the
     imports bound by name before it was wrapped is rebound to the wrapper."""
     from replay import hook  # pylint: disable=import-outside-toplevel
     for fid in ids:
-      owner, attr = self.resolve(fid)
+      owner, attr = self.imports.resolve(fid)
       free = isinstance(owner, types.ModuleType)
       original = vars(owner)[attr]
       hook.wrap_function(owner, attr, fid, self, free)
@@ -146,26 +119,10 @@ class Engine:
           if bound is original:
             self.namespace[name] = vars(owner)[attr]
 
-  def symbol(self, name):
-    """The constant a `symbol` names after the recording's imports; ERROR if there is none."""
-    value = self.lookup_name(name)
-    if value is MISSING:
-      raise RecordingError(f'{name} is not a name the recording\'s imports make visible')
-    return value
-
-  def comparer(self, name):
-    """The function a `compare` names after the recording's imports, or its operator; ERROR if there is none."""
-    if name in OPERATORS:
-      return OPERATORS[name]
-    fn = self.lookup_name(name)
-    if not callable(fn):
-      raise RecordingError(f'compare: {name} is not a function the recording\'s imports make visible')
-    return fn
-
   def value(self, form):
     """The Python value a recorded value stands for; forms nest (REPLAY.md "Values")."""
     if is_symbol(form):
-      return self.symbol(form['symbol'])
+      return self.imports.symbol(form['symbol'])
     if is_typed(form):
       return self.build_value(form, 'value' if 'value' in form else 'expected')
     if isinstance(form, dict) and 'get' in form:
@@ -182,12 +139,12 @@ class Engine:
     if 'type' not in form:
       return self.value(form.get(key))
     if form['type'] == 'function':  # a function passed as a value (REPLAY.md "Arguments")
-      fn = self.lookup_name(form[key]) if isinstance(form.get(key), str) else MISSING
+      fn = self.imports.lookup(form[key]) if isinstance(form.get(key), str) else MISSING
       if not callable(fn):
         raise RecordingError(f'{json.dumps(form)}: "{key}" must name a function the recording\'s imports '
                              'make visible')
       return fn
-    cls = self.class_named(form['type'])
+    cls = self.imports.class_named(form['type'])
     if 'pargs' in form:
       return cls(*[self.value(a) for a in form['pargs']])
     if key not in form:
@@ -199,7 +156,7 @@ class Engine:
     `epsilon`, or by value; a function, by being that function."""
     if form.get('type') == 'function':
       return actual is self.build_value(form, key) if key in form else callable(actual)
-    cls = self.class_named(form['type']) if 'type' in form else None
+    cls = self.imports.class_named(form['type']) if 'type' in form else None
     if cls is not None and type(actual) is not cls:
       return False
     if 'compare' in form and (key == 'expected' or 'expected' not in form):
@@ -240,7 +197,7 @@ class Engine:
           return self.build_value(form, kind)
         return self.value(a)
 
-      fn = self.comparer(cmp['fn'])
+      fn = self.imports.comparer(cmp['fn'])
       args = [arg(a) for a in cmp.get('pargs', [])]
       kwargs = {k: arg(v) for k, v in cmp.get('nargs', {}).items()}
       was, self.internal = self.internal, True
@@ -282,7 +239,7 @@ class Engine:
     """Whether a value matches a plain form: the constant a `symbol` names, an array whose elements are
     each a position of their own, as `[{"get": "b1"}, 3]` (REPLAY.md "Result"), or a JSON value, exactly."""
     if is_symbol(form):
-      want = self.symbol(form['symbol'])
+      want = self.imports.symbol(form['symbol'])
       return type(actual) is type(want) and actual == want
     if isinstance(form, list):
       return (isinstance(actual, list) and len(actual) == len(form)
@@ -292,27 +249,27 @@ class Engine:
   def check_names(self):
     """Every function, class and constant a record names must exist: ERROR otherwise."""
     def check_entry(entry):
-      self.resolve(entry['fn'])
+      self.imports.resolve(entry['fn'])
       result = entry.get('result')
       if is_call(result):
         check_entry(result)
       if isinstance(result, dict):
         for chk in result.get('check', []):
-          self.resolve(chk['fn'])
+          self.imports.resolve(chk['fn'])
         if 'type' in result:
-          self.class_named(result['type'])
+          self.imports.class_named(result['type'])
       if 'exception' in entry:
-        self.exception_class(entry['exception'])
+        self.imports.exception_class(entry['exception'])
       for call in entry.get('calls', []):
         check_entry(call)
     for rec in self.records:
       check_entry(rec)
       for form in dicts(rec):
         if 'symbol' in form:
-          self.symbol(form['symbol'])
+          self.imports.symbol(form['symbol'])
         if 'compare' in form:
           for cmp in compare_calls(form):
-            self.comparer(cmp['fn'])
+            self.imports.comparer(cmp['fn'])
 
   # -- failures and results -----------------------------------------------------
 
@@ -462,7 +419,7 @@ class Engine:
       if 'expected' in form and not self.out_matches(form, actual):
         self.fail('result_mismatch', f'expected {form["expected"]!r}, got {jsonable(actual)!r}',
                   call, form, got, check=check)
-      if 'type' in form and 'expected' not in form and type(actual) is not self.class_named(form['type']):
+      if 'type' in form and 'expected' not in form and type(actual) is not self.imports.class_named(form['type']):
         self.fail('result_mismatch', f'expected a {form["type"]}, got a {type(actual).__name__}',
                   call, form, got, check=check)
       if 'set' in form:
@@ -494,7 +451,7 @@ class Engine:
     for k, chk in enumerate(form.get('check', []), 1):
       obj_name = chk.get('obj', {}).get('get')
       target = subject if obj_name == name else self.get(obj_name)
-      _, attr = self.resolve(chk['fn'])
+      _, attr = self.imports.resolve(chk['fn'])
       args = [self.argument(a) for a in chk.get('pargs', [])]
       kwargs = {key: self.argument(v) for key, v in chk.get('nargs', {}).items()}
       self.internal = True
@@ -535,7 +492,7 @@ class Engine:
         value = self.build_value(form, 'expected')
         self.self_check(form, value, call)
       else:
-        cls = self.class_named(form['type']) if 'type' in form else self.return_class(original)
+        cls = self.imports.class_named(form['type']) if 'type' in form else self.return_class(original)
         if cls is None:
           raise RecordingError(f'{original.__qualname__}: a played-back object needs a "type", '
                                'since the function has no return annotation')
@@ -552,20 +509,9 @@ class Engine:
 
   # -- exceptions -----------------------------------------------------------------
 
-  def exception_class(self, form):
-    """The class an `exception` names: a type, or a value of its type."""
-    if isinstance(form, dict) and 'type' not in form:
-      raise RecordingError(f'exception {form!r}: write it as its type, or as a value with "type" '
-                           '(the constructor-call form is retired)')
-    name = form['type'] if isinstance(form, dict) else form
-    cls = self.class_named(name)
-    if not issubclass(cls, BaseException):
-      raise RecordingError(f'{name} is not an exception class')
-    return cls
-
   def check_exception(self, rec, exc, call):
     """A real call raised: is it the expected exception, exactly?"""
-    cls = self.exception_class(rec['exception'])
+    cls = self.imports.exception_class(rec['exception'])
     actual = {'exception': type(exc).__name__, 'msg': str(exc)}
     if type(exc) is not cls:
       self.fail('exception_mismatch', f'expected {cls.__name__}, got {type(exc).__name__}: {exc}',
@@ -577,7 +523,7 @@ class Engine:
   def played_back_exception(self, rec):
     """The exception a played-back call raises (REPLAY.md "Played-back exceptions")."""
     form = rec['exception']
-    cls = self.exception_class(form)
+    cls = self.imports.exception_class(form)
     if isinstance(form, dict):  # a value of its type: the real constructor
       return self.build_value(form, 'value')
     if 'msg' in rec:
@@ -592,7 +538,7 @@ class Engine:
       return original(*args, **kwargs) if obj is FREE else original(obj, *args, **kwargs)
     if self.depth > 0 or self.top is None or self.internal:
       return invoke()   # an API's inside, init's calls, or a check
-    if self.own is not None and self.resolve(fid) == self.own:
+    if self.own is not None and self.imports.resolve(fid) == self.own:
       self.own = None   # Replay's own top-level call: the calls made inside it are matched as usual
       return invoke()
     index = self.cursor
@@ -679,7 +625,7 @@ class Engine:
     self.members = []
     self.copies = []
     self.copies_made = {}
-    owner, attr = self.resolve(rec['fn'])
+    owner, attr = self.imports.resolve(rec['fn'])
     free = isinstance(owner, types.ModuleType)
     if free and 'obj' in rec:
       raise RecordingError(f'{rec["fn"]} is a free function: it takes no obj')

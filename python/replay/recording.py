@@ -35,6 +35,10 @@ here tell the forms apart; what they stand for is replay.values' business.
 - `OPERATORS`
 
   The comparison operators a `compare` may name, with their functions.
+
+- `MISSING`
+
+  What a form the record doesn't have, or a name that means nothing, is.
 """
 
 import json
@@ -49,6 +53,7 @@ QUALIFIED = re.compile(r'^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$')
 PLACEHOLDERS = ('actual', 'expected', 'value')
 OPERATORS = {'<': operator.lt, '<=': operator.le, '>': operator.gt, '>=': operator.ge,
              '==': operator.eq, '!=': operator.ne}
+MISSING = object()  # a form the record doesn't have, such as an absent `result`
 
 
 class Recording:
