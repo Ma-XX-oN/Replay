@@ -1,4 +1,4 @@
-// Client as RWF-API: define leaves it: connect() not written yet.
+// Client as a skeleton: connect() not written yet.
 
 #include "client.h"
 

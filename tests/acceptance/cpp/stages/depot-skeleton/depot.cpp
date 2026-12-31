@@ -1,4 +1,4 @@
-// Depot as RWF-API: define leaves it: the constructor written, the rest not yet.
+// Depot as a skeleton: the constructor written, the rest not yet.
 
 #include "depot.h"
 

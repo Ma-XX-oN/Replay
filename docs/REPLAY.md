@@ -24,8 +24,6 @@ requirements appear under Open questions.
 Scope: Replay owns API interaction recording, playback and
 verification. A contract's surface view is black-box; its implementation
 view is white-box one level below the surface, and never deeper.
-[Workflow in a Nutshell](https://github.com/Ma-XX-oN/RepoWorkflow/blob/main/Workflow_in_a_Nutshell.md) owns RWF's
-test catalogue, ticket lifecycle and integration rules.
 
 ## Purpose
 
@@ -463,7 +461,7 @@ handing out a connection:
     returns, on the returned object: a trivially movable or copyable C++
     type's move only copies its bytes, so the target ends up an identical
     copy (see
-    [Which Call Moves a Returned Object](https://github.com/Ma-XX-oN/RepoWorkflow/blob/main/REPLAY_testing.md#which-call-moves-a-returned-object)),
+    [Which Call Moves a Returned Object](REPLAY_testing.md#which-call-moves-a-returned-object)),
     and a Python copy is taken from the returned object afterwards.
 
   A check call that raises the not-implemented signal is skipped, since
@@ -684,8 +682,8 @@ run commands, such as:
 ```
 
 Direct compiler commands, Make, CMake or project-specific helpers are
-equally valid. The example does not require these named build targets to
-exist in RepoWorkflow.
+equally valid. The example's named build targets are only illustrations:
+a project needn't have them.
 
 ## Build and run protocol
 
@@ -1053,7 +1051,7 @@ recording's own types makes the run that ERROR, naming the type. Each C++
 result names the calibration its view was built with (see
 [Result protocol](#result-protocol)). What calibration measured on the
 toolchains tested is in the paragraphs below, and in full in
-[Calibration and the Self-Check: the Current Design, Stage 3f](https://github.com/Ma-XX-oN/RepoWorkflow/blob/main/REPLAY_testing.md#calibration-and-the-self-check-the-current-design-stage-3f).
+[Calibration and the Self-Check: the Current Design, Stage 3f](REPLAY_testing.md#calibration-and-the-self-check-the-current-design-stage-3f).
 
 **Where an object returned by value in `calls` lands.** A `set` on such a
 result binds the name to the caller's object, as in
@@ -1208,7 +1206,7 @@ called by a hooked constructor of the same type on the same object, as when
 Clang on macOS builds the complete-object constructor as a call to the
 base-object one, is one construction. Tested with frida-gum for MSVC, MinGW GCC and Clang, GCC and
 Clang on Linux, and AppleClang and GCC on macOS (see
-[Telling a `new` Expression From a Plain Construction](https://github.com/Ma-XX-oN/RepoWorkflow/blob/main/REPLAY_testing.md#telling-a-new-expression-from-a-plain-construction)).
+[Telling a `new` Expression From a Plain Construction](REPLAY_testing.md#telling-a-new-expression-from-a-plain-construction)).
 
 Placement new isn't told apart: Replay doesn't count the standard placement
 `operator new` as an allocation, so a placement construction is a plain
@@ -1290,16 +1288,16 @@ chose for the view: `longjmp`, or on Windows `RtlRestoreContext` with a
 
 Tested with frida-gum for MSVC, MinGW GCC and Clang, GCC and Clang on Linux,
 and AppleClang and GCC on macOS, each with and without exceptions (see
-[Signalling Not Implemented Without Exceptions](https://github.com/Ma-XX-oN/RepoWorkflow/blob/main/REPLAY_testing.md#signalling-not-implemented-without-exceptions));
+[Signalling Not Implemented Without Exceptions](REPLAY_testing.md#signalling-not-implemented-without-exceptions));
 MSVC's register-passed arguments and its unwinding `longjmp` in
-[MSVC: Small By-Value Arguments, and When `longjmp` Unwinds](https://github.com/Ma-XX-oN/RepoWorkflow/blob/main/REPLAY_testing.md#msvc-small-by-value-arguments-and-when-longjmp-unwinds);
+[MSVC: Small By-Value Arguments, and When `longjmp` Unwinds](REPLAY_testing.md#msvc-small-by-value-arguments-and-when-longjmp-unwinds);
 a result's hidden pointer with MSVC on arm64 in
-[Shelf and Maker: the Current Design, Stage 3e](https://github.com/Ma-XX-oN/RepoWorkflow/blob/main/REPLAY_testing.md#shelf-and-maker-the-current-design-stage-3e);
+[Shelf and Maker: the Current Design, Stage 3e](REPLAY_testing.md#shelf-and-maker-the-current-design-stage-3e);
 the calibration of all of these on eight toolchains in
-[Calibration and the Self-Check: the Current Design, Stage 3f](https://github.com/Ma-XX-oN/RepoWorkflow/blob/main/REPLAY_testing.md#calibration-and-the-self-check-the-current-design-stage-3f);
+[Calibration and the Self-Check: the Current Design, Stage 3f](REPLAY_testing.md#calibration-and-the-self-check-the-current-design-stage-3f);
 and why MSVC's `longjmp` unwinds, and the jump with a `STATUS_LONGJUMP`
 record, on Windows on x64 and arm64, with MSVC and MinGW, in
-[The Signal's Jump on Windows](https://github.com/Ma-XX-oN/RepoWorkflow/blob/main/REPLAY_testing.md#the-signals-jump-on-windows-msvcs-longjmp-and-a-status_longjump-record).
+[The Signal's Jump on Windows](REPLAY_testing.md#the-signals-jump-on-windows-msvcs-longjmp-and-a-status_longjump-record).
 
 **Why optimisation is off.** In the same tests, an optimised build broke
 interception in four ways:
@@ -1331,7 +1329,7 @@ builds start clean: there it was 14% slower with MSVC and GCC and no
 different with AppleClang. Only a rebuild after a change gains, since one
 library relinks instead of every program built on the code: seconds across
 many recordings, and under two seconds for one (see
-[The Code Under Test as a Shared Library: Build Time](https://github.com/Ma-XX-oN/RepoWorkflow/blob/main/REPLAY_testing.md#the-code-under-test-as-a-shared-library-build-time)).
+[The Code Under Test as a Shared Library: Build Time](REPLAY_testing.md#the-code-under-test-as-a-shared-library-build-time)).
 Running Replay on such a build would need, untried: each hook installed on
 the function in the library that defines it, not on an import stub a test
 program's address may lead to; on Windows, the signal's handler pointer set
@@ -1354,7 +1352,7 @@ things differ from MSVC:
   lacks functions of UCRT's that the library calls. Built against UCRT
   (MSYS2's UCRT64 or CLANG64) and linked by lld, it can, with three link
   options for MSVC's runtime names (tested in
-  [Stage 3e: the Files](https://github.com/Ma-XX-oN/RepoWorkflow/blob/main/REPLAY_testing.md#stage-3e-the-files)). That route
+  [Stage 3e: the Files](REPLAY_testing.md#stage-3e-the-files)). That route
   isn't used yet: Replay calls frida-gum's C functions through a DLL built
   from the devkit with MSVC, so building the implementation view with MinGW
   needs MSVC too.
@@ -1365,7 +1363,7 @@ of 1, 2, 4 or 8 bytes, from a member function too, and that pointer comes
 before `this`. By-value arguments follow the Itanium rules, and the global
 `operator new` is the C++ runtime DLL's. Tested with MSYS2's GCC 15.2 and
 Clang 22.1.2 locally, and GCC 16.2 and Clang 23.1.8 in CI (see
-[MinGW: the Proof in Both Views](https://github.com/Ma-XX-oN/RepoWorkflow/blob/main/REPLAY_testing.md#mingw-the-proof-in-both-views)).
+[MinGW: the Proof in Both Views](REPLAY_testing.md#mingw-the-proof-in-both-views)).
 
 ## Behavioural boundaries
 
@@ -1392,7 +1390,7 @@ Clang 22.1.2 locally, and GCC 16.2 and Clang 23.1.8 in CI (see
   no hook to come back to is a FAIL `not_implemented`; and a failure there
   is the run's, the first one kept, though it ends only that thread (tested
   with a joined thread, `std::async` or a thread pool, and a callback, in
-  [Worker on Threads: the Current Design, Stage 3g](https://github.com/Ma-XX-oN/RepoWorkflow/blob/main/REPLAY_testing.md#worker-on-threads-the-current-design-stage-3g)).
+  [Worker on Threads: the Current Design, Stage 3g](REPLAY_testing.md#worker-on-threads-the-current-design-stage-3g)).
 - Replay keeps each object the harness constructs until the end of the run
   and never copies or moves it elsewhere; it copies or moves *from* one only
   into a parameter, where a top-level record says `copied` or `moved`

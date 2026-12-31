@@ -1,4 +1,4 @@
-"""Connection as RWF-API: define leaves it: the constructor written, the rest not yet."""
+"""Connection as a skeleton: the constructor written, the rest not yet."""
 
 import replay
 

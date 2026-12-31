@@ -1,4 +1,4 @@
-"""Calc as RWF-API: define leaves it: twice() not written yet, so a recording gives its answers; Tally
+"""Calc as a skeleton: twice() not written yet, so a recording gives its answers; Tally
 and Worker written."""
 
 import concurrent.futures

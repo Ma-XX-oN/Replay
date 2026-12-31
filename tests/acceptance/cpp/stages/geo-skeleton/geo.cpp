@@ -1,4 +1,4 @@
-// Geo as RWF-API: define leaves it: its constructor written, the rest not yet;
+// Geo as a skeleton: its constructor written, the rest not yet;
 // Vec3 and Triple, whose functions read the state Geo would return, not yet
 // either; the shapes, tokens and leases written.
 

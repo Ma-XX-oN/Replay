@@ -1,4 +1,4 @@
-"""Pool as RWF-API: define leaves it: the constructor written, the rest not yet."""
+"""Pool as a skeleton: the constructor written, the rest not yet."""
 
 import replay
 from connection import Connection

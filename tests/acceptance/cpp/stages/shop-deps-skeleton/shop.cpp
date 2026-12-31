@@ -1,4 +1,4 @@
-// Shop's dependencies as RWF-API: define leaves them: the constructors and
+// Shop's dependencies as skeletons: the constructors and
 // destructors, the operator new and delete, the deleter and the function
 // that makes objects for it written, as a skeleton writes them;
 // Part::value(), Tagged::value(), Plain::value(), Conn::name() and

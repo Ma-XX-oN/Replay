@@ -1,4 +1,4 @@
-// Kinds as RWF-API: define leaves it: the constructor written, the rest not yet.
+// Kinds as a skeleton: the constructor written, the rest not yet.
 
 #include "kinds.h"
 

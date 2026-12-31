@@ -1,4 +1,4 @@
-// The comparators as RWF-API: define leaves them: less() and Less's call
+// The comparators as skeletons: less() and Less's call
 // operator not written yet, so a recording gives their answers; Chooser and
 // smallest() written.
 

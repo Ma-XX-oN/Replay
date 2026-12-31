@@ -1,4 +1,4 @@
-// Pool as RWF-API: define leaves it: the constructors written, the rest not yet.
+// Pool as a skeleton: the constructors written, the rest not yet.
 
 #include "pool.h"
 

@@ -1,4 +1,4 @@
-// Meter as RWF-API: define leaves it: the constructor written, the rest not yet.
+// Meter as a skeleton: the constructor written, the rest not yet.
 
 #include "meter.h"
 

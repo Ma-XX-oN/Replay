@@ -1,4 +1,4 @@
-// Connection as RWF-API: define leaves it: the constructors, assignments and
+// Connection as a skeleton: the constructors, assignments and
 // destructor written, the rest not yet.
 
 #include "connection.h"

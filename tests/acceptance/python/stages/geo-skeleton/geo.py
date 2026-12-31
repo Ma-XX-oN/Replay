@@ -1,4 +1,4 @@
-"""Geo as RWF-API: define leaves it: its constructor written, the rest not yet; the shapes written."""
+"""Geo as a skeleton: its constructor written, the rest not yet; the shapes written."""
 
 import abc
 

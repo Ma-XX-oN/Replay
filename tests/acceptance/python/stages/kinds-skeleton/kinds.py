@@ -1,4 +1,4 @@
-"""Kinds as RWF-API: define leaves it: the constructors written, the rest not yet."""
+"""Kinds as a skeleton: the constructors written, the rest not yet."""
 
 import enum
 import math

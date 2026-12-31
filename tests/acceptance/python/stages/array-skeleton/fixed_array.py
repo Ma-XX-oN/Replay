@@ -1,4 +1,4 @@
-"""Array as RWF-API: define leaves it: the constructor written, the rest not yet."""
+"""Array as a skeleton: the constructor written, the rest not yet."""
 
 import replay
 
