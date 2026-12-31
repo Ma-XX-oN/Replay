@@ -11,6 +11,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")  # frida-gum.lib is built agains
 # its headers, and the engine's own, which the engine's sources include.
 set(REPLAY_INCLUDES ${REPLAY_HOME}/include ${REPLAY_HOME}/include/replay ${REPLAY_HOME}/src)
 set(REPLAY_GEN ${REPLAY_HOME}/tools/replay_gen/replay_gen.py)
+file(GLOB REPLAY_GEN_SOURCES ${REPLAY_GEN} ${REPLAY_HOME}/tools/replay_gen/cppgen/*.py)  # the generator and its package
 set(CPP_SRC ${PROOF}/cpp/src)
 set(CPP_STAGES ${PROOF}/cpp/stages)
 
@@ -169,7 +170,7 @@ function(replay_cpp_case id state rec view checks)
   add_custom_command(OUTPUT ${gen}/replay_generated_${view}.h
                      COMMAND ${Python3_EXECUTABLE} ${REPLAY_GEN} ${rec} ${view}
                              ${gen}/replay_generated_${view}.h
-                     DEPENDS ${rec} ${REPLAY_GEN})
+                     DEPENDS ${rec} ${REPLAY_GEN_SOURCES})
   # Each of the recording's imports compiled on its own, as build.py does.
   file(READ ${rec} text)
   string(FIND "${text}" "\n" eol)
