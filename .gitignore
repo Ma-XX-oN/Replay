@@ -1,0 +1,4 @@
+cpp/.devkit/
+cpp/.calibration/
+tests/acceptance/results-*.json
+__pycache__/
