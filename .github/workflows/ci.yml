@@ -1,0 +1,139 @@
+name: Replay
+on:
+  push:
+    branches:
+      - '**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, lang: python, cxx: ''}
+          # The Python cases on every Python from 3.11, the oldest the engine
+          # can run on (it uses code objects' co_qualname), to the newest
+          # setup-python has; the other Python jobs use 3.13.
+          - {os: ubuntu-24.04, lang: python, cxx: '', python: '3.11'}
+          - {os: ubuntu-24.04, lang: python, cxx: '', python: '3.12'}
+          - {os: ubuntu-24.04, lang: python, cxx: '', python: '3.14'}
+          - {os: ubuntu-24.04, lang: python, cxx: '', python: '3.15'}
+          - {os: ubuntu-24.04, lang: cpp, cxx: g++}
+          - {os: ubuntu-24.04, lang: cpp, cxx: clang++}
+          # Python, then C++ with each compiler, in one job: GitHub cancels a
+          # hosted job no runner takes within about 15 minutes, and macOS
+          # runners are scarce, so the run asks for only one.
+          - {os: macos-15, lang: all, cxx: clang++ g++-14}
+          - {os: windows-latest, lang: python, cxx: ''}
+          - {os: windows-latest, lang: cpp, cxx: ''}
+          # MinGW from MSYS2, GCC and Clang, a job each; build.py builds
+          # frida-gum's DLL for it with the runner's MSVC.
+          - {os: windows-latest, lang: mingw, cxx: g++, msystem: MINGW64, bin: /c/msys64/mingw64/bin,
+             packages: mingw-w64-x86_64}
+          - {os: windows-latest, lang: mingw, cxx: clang++, msystem: CLANG64, bin: /c/msys64/clang64/bin,
+             packages: mingw-w64-clang-x86_64}
+          # Windows on arm64: MSVC's arm64 tools and frida-gum's arm64 devkit.
+          - {os: windows-11-arm, lang: python, cxx: '', arch: arm64}
+          - {os: windows-11-arm, lang: cpp, cxx: '', arch: arm64}
+          # Every C++ case built with Windows' protections against hijacked
+          # control flow: Control Flow Guard and EH continuation metadata, and
+          # on x64 compatibility with a CET shadow stack, which Windows
+          # enforces where the processor has one. An experiment: its result
+          # doesn't fail the run.
+          - {os: windows-latest, lang: cpp, cxx: '', harden: '/guard:cf /guard:ehcont',
+             harden_link: '/guard:cf /guard:ehcont /CETCOMPAT'}
+          - {os: windows-11-arm, lang: cpp, cxx: '', arch: arm64, harden: '/guard:cf /guard:ehcont',
+             harden_link: '/guard:cf /guard:ehcont'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    continue-on-error: ${{ matrix.harden != '' && matrix.harden != null }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python || '3.13' }}
+          allow-prereleases: true  # a version with no release yet takes its newest prerelease
+          architecture: ${{ matrix.arch }}  # empty: the runner's own
+      - name: Ninja
+        if: matrix.lang != 'mingw'  # MSYS2 has its own
+        run: python -m pip install ninja
+      # MSVC with Ninja needs Visual Studio's developer environment.
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: matrix.lang == 'cpp' && runner.os == 'Windows'
+        with:
+          arch: ${{ matrix.arch || 'x64' }}
+      - uses: msys2/setup-msys2@v2
+        if: matrix.lang == 'mingw'
+        with:
+          msystem: ${{ matrix.msystem }}
+          release: false  # the runner's own C:\msys64
+          update: true
+          install: >-
+            ${{ matrix.packages }}-toolchain
+            ${{ matrix.packages }}-cmake
+            ${{ matrix.packages }}-ninja
+      - name: Run the acceptance cases
+        shell: bash
+        run: |
+          py=$(python -c "import sys; print(sys.executable)")  # setup-python's, before MSYS2's comes first
+          # The case graph for some languages, in its own build directory: every case, then the judge.
+          cases() {
+            local dir=$1 langs=$2
+            shift 2
+            cmake -S tests/acceptance -B "$dir" -G Ninja "-DREPLAY_LANGS=$langs" "-DPython3_EXECUTABLE=$py" "$@" &&
+              cmake --build "$dir" --target check
+          }
+          case "${{ matrix.lang }}" in
+            python)
+              cases build python ;;
+            mingw)
+              export PATH="${{ matrix.bin }}:$PATH" CMAKE_GENERATOR=Ninja CXX=${{ matrix.cxx }}
+              cases build cpp ;;
+            cpp)
+              if [ -n "${{ matrix.harden }}" ]; then
+                # CMake starts every build's flags from these, the cases built through build.py too.
+                export CXXFLAGS="${{ matrix.harden }}" LDFLAGS="${{ matrix.harden_link }}"
+              fi
+              if [ "$RUNNER_OS" = Windows ]; then
+                cases build cpp -DCMAKE_CXX_COMPILER=cl  # MSVC, from the developer environment
+              else
+                export CXX=${{ matrix.cxx }}
+                cases build cpp
+              fi ;;
+            all)
+              status=0  # every configuration runs, even after one fails
+              cases build-python python || status=1
+              for cxx in ${{ matrix.cxx }}; do
+                export CXX=$cxx
+                cases build-$cxx cpp || status=1
+                results=tests/acceptance/results-cpp-darwin.json
+                if [ -f $results ]; then mv $results tests/acceptance/results-cpp-darwin-$cxx.json; fi
+              done
+              exit $status ;;
+          esac
+      # The hardened jobs: what the linker marked a case's executable with,
+      # case 2's in the implementation view (c001): a CET shadow stack's
+      # compatibility on x64, and Control Flow Guard's and EH continuation's
+      # tables.
+      - name: The protections a case's executable is marked with
+        if: matrix.harden
+        shell: bash
+        run: |
+          exe=build/bin/c001/c001.exe
+          dumpbin -nologo -headers "$exe" | grep -i 'CET compatible' || echo "not marked CET compatible"
+          dumpbin -nologo -loadconfig "$exe" | grep -i -E 'Guard Flags|CF instrumented|table present|EH continuation'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: replay-${{ matrix.lang }}-${{ matrix.os }}-${{ matrix.cxx || 'default' }}${{ matrix.harden && '-hardened' || '' }}${{ matrix.python && format('-py{0}', matrix.python) || '' }}
+          # The results, and each toolchain's calibration: the facts it measured.
+          path: |
+            tests/acceptance/results-*.json
+            cpp/.calibration/*.json
+          include-hidden-files: true  # .calibration/ is a hidden folder, left out by default
+          retention-days: 7
+          if-no-files-found: warn

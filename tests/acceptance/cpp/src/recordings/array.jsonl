@@ -1,0 +1,6 @@
+{"surface": {"build": ["python", "build.py", "surface"], "run": ["python", "run.py", "surface"]}, "implementation": {"build": ["python", "build.py", "implementation"], "run": ["python", "run.py", "implementation"]}, "imports": ["#include \"fixed_array.h\""], "symbol-table": {"Array": "Array::Array(int)", "set": "Array::set(int, int)", "get": "Array::get(int) const"}}
+{"fn": "Array", "pargs": [4], "ctor": {"set": "a"}}
+{"obj": {"get": "a"}, "fn": "set", "pargs": [0, 3]}
+{"obj": {"get": "a"}, "fn": "set", "pargs": [1, 5]}
+{"obj": {"get": "a"}, "fn": "get", "pargs": [1], "result": 5}
+{"obj": {"get": "a"}, "fn": "get", "pargs": [0], "result": 3}

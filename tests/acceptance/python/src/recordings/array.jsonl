@@ -1,0 +1,6 @@
+{"surface": {"run": ["python", "-m", "replay", "--surface"]}, "implementation": {"run": ["python", "-m", "replay", "--implementation"]}, "imports": ["from fixed_array import Array"]}
+{"fn": "Array.__init__", "pargs": [4], "ctor": {"set": "a"}}
+{"obj": {"get": "a"}, "fn": "Array.set", "pargs": [0, 3]}
+{"obj": {"get": "a"}, "fn": "Array.set", "pargs": [1, 5]}
+{"obj": {"get": "a"}, "fn": "Array.get", "pargs": [1], "result": 5}
+{"obj": {"get": "a"}, "fn": "Array.get", "pargs": [0], "result": 3}
