@@ -20,10 +20,13 @@
 # the check calls (REPLAY_CHECKS=0) as OUT.nochecks.*. It always ends well,
 # whatever the case's outcome, and touches OUT.done last: harness/judge.py
 # judges the outputs. LANG is cpp or python; REPLAY_HOME or PYTHON_HOME gives
-# the language's Replay; ENVFILE, a script setting the case's own environment.
+# the language's Replay; for C++, REPLAY_PROJECT_DIR the project whose .replay/
+# keeps calibration's facts and frida-gum's devkit; ENVFILE, a script setting
+# the case's own environment.
 
 if(LANG STREQUAL "cpp")
   set(ENV{REPLAY_HOME} "${REPLAY_HOME}")
+  set(ENV{REPLAY_PROJECT_DIR} "${REPLAY_PROJECT_DIR}")
 elseif(MODE STREQUAL "production")
   unset(ENV{PYTHONPATH})  # the production check imports nothing of Replay's
 else()

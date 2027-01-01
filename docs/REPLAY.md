@@ -981,12 +981,17 @@ jump back without running the destructors of the frames it leaves. Replay
 measures these rather than relying on rules written per compiler. Before a
 view's runner is compiled, its build compiles Replay's calibration program
 with the view's own compiler and flags and runs it, and the runner is
-compiled with a header holding the facts it measured. The facts are kept,
-keyed by a fingerprint of the toolchain (compiler, version, target, flags
-and frida-gum version), the view and Replay's own sources, so each toolchain
-is measured once. A new fingerprint, as after a compiler update, is measured
-afresh, and any fact that differs from the last calibration of the same
-compiler and target is reported.
+compiled with a header holding the facts it measured. The facts are kept
+in the project's `.replay/calibration/`, which Git ignores, keyed by a
+fingerprint of the toolchain (compiler, version, target, architecture,
+flags and frida-gum version), the view and the calibration program's own
+sources, so each toolchain is measured once. The compiler's executable and
+version are recorded with the facts, but where the compiler is isn't part of
+the key: `PATH` chooses it. A new fingerprint, as after a compiler update, is
+measured afresh, and any fact that differs from the last calibration of the
+same compiler and target is reported. The project is the top of the Git work
+tree holding the build's source directory, so with Replay a submodule it is
+the outer repository; `REPLAY_PROJECT_DIR` names another.
 
 - **Results and arguments** are measured on probe classes of each kind
   Replay can tell apart with C++'s own traits: aggregate or not, trivially
@@ -1019,12 +1024,14 @@ compiler and target is reported.
   that comes back with no destructor run.
 - **Replay's self-check** comes last, in the implementation view: a
   recording of Replay's own, on probe classes of its own, run in that view
-  with the facts just measured. It checks names with operators, a class
+  with the facts measured. It checks names with operators, a class
   template and a `const` member; a `new`, a `new[]` that keeps a count, a
   default-initialised `new[]` and a plain construction, told apart; a member
   and a free function's result bound through the register measured; and a
   played-back call taking by value a class with a destructor, which is
-  destroyed once.
+  destroyed once. Its result is kept beside the facts, by a hash of Replay's
+  C++ sources, so a change to Replay's engine runs the self-check again
+  without measuring the facts again.
 - **The recording's own types** are checked too, in the implementation
   view, before the first record: a class C++'s traits can't tell from the
   probe classes, such as arm64's classes of doubles, could still arrive

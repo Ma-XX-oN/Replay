@@ -26,15 +26,15 @@ elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   list(APPEND TAGS clang)
 endif()
 
-# frida-gum's devkit, as build.py finds or downloads it, and on MinGW the DLL
-# build.py builds from it with MSVC: both made now, before any node needs them.
-set(ENV{REPLAY_HOME} ${REPLAY_HOME})
-set(probe "import sys; sys.path.insert(0, r'${CPP_SRC}'); import build; kit = build.devkit(); print(kit)")
+# frida-gum's devkit, as Replay's replay_project.py finds or downloads it into
+# the project's .replay/devkit/, and on MinGW the DLL it builds from it with
+# MSVC: both made now, before any node needs them.
+set(shim)
 if(WIN32 AND NOT MSVC)
-  string(APPEND probe "; print(build.shim(kit))")
+  set(shim --shim)
 endif()
-execute_process(COMMAND ${Python3_EXECUTABLE} -c "${probe}" OUTPUT_VARIABLE kits ERROR_VARIABLE kits_err
-                OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE rc)
+execute_process(COMMAND ${Python3_EXECUTABLE} ${REPLAY_HOME}/tools/replay_project.py devkit ${REPLAY_PROJECT_DIR} ${shim}
+                OUTPUT_VARIABLE kits ERROR_VARIABLE kits_err OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
   message(FATAL_ERROR "frida-gum's devkit: ${kits}${kits_err}")
 endif()
@@ -119,7 +119,8 @@ foreach(view surface implementation)
   add_custom_command(OUTPUT ${CAL_DIR}/replay_calibration_${view}.h
                      COMMAND ${CMAKE_COMMAND} -DMODE=calibrate -DLANG=cpp -DSRC=${CPP_SRC} -DVIEW=${view}
                              -DWORK=${WORK}/calibration-${view} -DHEADER=${CAL_DIR}/replay_calibration_${view}.h
-                             -DPYTHON=${Python3_EXECUTABLE} -DREPLAY_HOME=${REPLAY_HOME} -P ${CONTROLLER}
+                             -DPYTHON=${Python3_EXECUTABLE} -DREPLAY_HOME=${REPLAY_HOME}
+                             -DREPLAY_PROJECT_DIR=${REPLAY_PROJECT_DIR} -P ${CONTROLLER}
                      DEPENDS ${REPLAY_SOURCES} ${CPP_SRC_FILES} ${CONTROLLER}
                      COMMENT "Calibrating the ${view} view")
   add_custom_target(calibration_${view} DEPENDS ${CAL_DIR}/replay_calibration_${view}.h)

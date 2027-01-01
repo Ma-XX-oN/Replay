@@ -134,7 +134,7 @@ def facts(e, tags, judged):
   """The facts calibration measured for the view of the case `of` names, as the case expects them."""
   of = next((r for r in judged if r['case'] == e['of']), {'ok': False, 'problems': ['not run'], 'result': {}})
   fp = field(of.get('result', {}), 'calibration.fingerprint')
-  path = os.path.join(cases.REPLAY_HOME, '.calibration', f'{fp}.json')
+  path = os.path.join(cases.calibration_dir(), f'{fp}.json')
   problems = [] if of['ok'] else [f'{e["of"]} failed: ' + '; '.join(of['problems'])]
   measured = {}
   if os.path.exists(path):
