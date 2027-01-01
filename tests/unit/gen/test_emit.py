@@ -144,6 +144,15 @@ class GenerateTest(unittest.TestCase):
     self.assertNotIn('Array::set', surface)
     self.assertIn('("r1c0.a1", nullptr, +[](const void* a)', header)  # checked, not made: the code passes it
 
+  def test_a_check_with_no_result_is_unchecked(self):
+    lines = [{}, {'fn': 'Pool::Pool(int)', 'pargs': [0], 'ctor': {'set': 'p'}},
+             {'fn': 'Pool::current()', 'obj': {'get': 'p'}, 'check': [{'obj': {'get': 'p'}, 'fn': 'Pool::take()'}],
+              'result': {'set': 'c', 'check': [{'obj': {'get': 'c'}, 'fn': 'Connection::name() const'}]}}]
+    header = self.generate(lines, 'surface')
+    self.assertIn('replay::method<replay::sig<>::of(&Pool::take)>("Pool::take()", "Pool"),', header)
+    self.assertNotIn('"r1Rk0.res"', header)  # the record's own check
+    self.assertNotIn('"r1k0.res"', header)   # the check on what the call returned
+
   def test_symbol_table_names(self):
     lines = [{'symbol-table': {'push': 'Stack::push(int)'}}, {'fn': 'push', 'obj': {'get': 's'}, 'pargs': [1]}]
     self.assertIn('replay::method<replay::sig<int>::of(&Stack::push)>("Stack::push(int)", "Stack"),',
