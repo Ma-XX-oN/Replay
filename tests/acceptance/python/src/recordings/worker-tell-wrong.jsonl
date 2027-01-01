@@ -1,0 +1,7 @@
+{"surface": {"run": ["python", "-m", "replay", "--surface"]}, "implementation": {"run": ["python", "-m", "replay", "--implementation"]}, "imports": ["from worker import Calc, Tally, Worker", "from init_proof import setup, teardown"], "init": {"setup": "setup()", "teardown": "teardown()"}, "note": "A wrong argument recorded for a call on a thread whose caller uses nothing the thread gives, so the caller returns normally after the thread fails."}
+{"fn": "Calc.__init__", "ctor": {"set": "c"}}
+{"fn": "Worker.__init__", "pargs": [{"get": "c"}], "ctor": {"set": "w"}}
+{"fn": "Tally.__init__", "ctor": {"set": "t"}}
+{"obj": {"get": "w"}, "fn": "Worker.twice_on_thread", "pargs": [4], "result": 8, "calls": [{"obj": {"get": "c"}, "fn": "Calc.twice", "pargs": [4], "result": 8}]}
+{"obj": {"get": "w"}, "fn": "Worker.twice_async", "pargs": [5], "result": 10, "calls": [{"obj": {"get": "c"}, "fn": "Calc.twice", "pargs": [5], "result": 10}]}
+{"obj": {"get": "w"}, "fn": "Worker.tell_on_thread", "pargs": [{"get": "t"}, 3], "note": "Tally.heard gets 3, not 4", "calls": [{"obj": {"get": "t"}, "fn": "Tally.heard", "pargs": [4]}]}

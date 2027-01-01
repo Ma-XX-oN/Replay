@@ -156,7 +156,8 @@ def generate(recording, view):
         for n, a in enumerate(chk.get('pargs', [])):
           if is_value_form(a):
             add_value(f'{cbase}.a{n}', arg_type(g, n), a, True, False)
-        result_values(chk.get('result'), g, cbase, False)
+        if 'result' in chk:  # omitted, the result isn't checked
+          result_values(chk['result'], g, cbase, False)
 
   def call_values(rec, f, base, matched):
     """The values a record or matched call writes: its arguments, out parameters, result and exception."""
@@ -214,7 +215,8 @@ def generate(recording, view):
       for n, a in enumerate(chk.get('pargs', [])):
         if is_value_form(a):
           add_value(f'{cbase}.a{n}', arg_type(g, n), a, True, False)
-      result_values(chk.get('result'), g, cbase, False)
+      if 'result' in chk:  # omitted, the result isn't checked
+        result_values(chk['result'], g, cbase, False)
     parts(rec, False)
     if not implementation:
       continue

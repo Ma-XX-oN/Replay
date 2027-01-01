@@ -6,7 +6,7 @@ import threading
 import unittest
 
 import replay
-from replay import failures
+from replay import failures, recording
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -44,12 +44,6 @@ class FailuresTest(unittest.TestCase):
     log.record('argument_mismatch', 'second', stack=[])
     self.assertEqual(log.first['reason'], 'not_implemented')
     self.assertEqual(log.first['message'], 'first')
-
-  def test_fail_records_and_raises_stop(self):
-    log = failures.Failures()
-    with self.assertRaises(failures.Stop):
-      log.fail('missing_call', 'Array.get was never called', call=1, stack=[])
-    self.assertEqual(log.first['reason'], 'missing_call')
 
 
 class JsonableTest(unittest.TestCase):
@@ -94,8 +88,8 @@ class FrameListTest(unittest.TestCase):
   def test_none_of_replays_own(self):
     repo = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
     try:
-      failures.Failures().fail('missing_call', 'm', stack=[])  # raised in Replay's own code
-    except failures.Stop as e:
+      recording.placeholder({'use': 'nothing'})  # raised in Replay's own code
+    except failures.RecordingError as e:
       site = failures.raise_site(e)
     self.assertEqual(os.path.dirname(os.path.abspath(site.f_code.co_filename)), os.path.dirname(failures.__file__))
     frames = failures.frame_list(site, root=repo)

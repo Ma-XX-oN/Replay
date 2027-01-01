@@ -48,6 +48,9 @@ def same_value(expected, actual):
   if isinstance(expected, list):
     return (isinstance(actual, list) and len(actual) == len(expected)
             and all(same_value(e, a) for e, a in zip(expected, actual)))
+  if isinstance(expected, dict):  # an object: a dict with string keys (REPLAY.md "Values")
+    return (isinstance(actual, dict) and actual.keys() == expected.keys()
+            and all(same_value(v, actual[k]) for k, v in expected.items()))
   return False
 
 
@@ -115,12 +118,16 @@ class Matcher:
     return self.plain_matches(form, actual)
 
   def plain_matches(self, form, actual):
-    """Whether a value matches a plain form: the constant a `symbol` names, an array whose elements are
-    each a position of their own, as `[{"get": "b1"}, 3]` (REPLAY.md "Result"), or a JSON value, exactly."""
+    """Whether a value matches a plain form: the constant a `symbol` names, an array or object whose
+    elements or values are each a position of their own, as `[{"get": "b1"}, 3]` (REPLAY.md "Result"), or
+    a JSON value, exactly."""
     if is_symbol(form):
       want = self.imports.symbol(form['symbol'])
       return type(actual) is type(want) and actual == want
     if isinstance(form, list):
       return (isinstance(actual, list) and len(actual) == len(form)
               and all(self.matches(e, a) for e, a in zip(form, actual)))
+    if isinstance(form, dict):  # an object: a dict with string keys (REPLAY.md "Values")
+      return (isinstance(actual, dict) and actual.keys() == form.keys()
+              and all(self.matches(v, actual[k]) for k, v in form.items()))
     return same_value(form, actual)

@@ -1,0 +1,15 @@
+{"surface": {"run": ["python", "-m", "replay", "--surface"]}, "implementation": {"run": ["python", "-m", "replay", "--implementation"]}, "imports": ["import ledger", "from ledger import Entry, Ledger, Store", "from init_proof import setup, teardown"], "init": {"setup": "setup()", "teardown": "teardown()"}, "note": "The forms no other contract uses, real and played back."}
+{"fn": "Store.__init__", "ctor": {"set": "s"}}
+{"fn": "Ledger.__init__", "pargs": [{"get": "s"}], "ctor": {"set": "l"}}
+{"fn": "Entry.__init__", "pargs": ["k"], "ctor": {"set": "e"}}
+{"obj": {"get": "l"}, "fn": "Ledger.add_entry", "pargs": [{"get": "e"}], "calls": [{"obj": {"get": "s"}, "fn": "Store.put", "pargs": [{"get": "e"}]}]}
+{"obj": {"get": "l"}, "fn": "Ledger.add", "pargs": ["j"], "note": "an Entry the Ledger makes, matched by its type alone", "calls": [{"obj": {"get": "s"}, "fn": "Store.put", "pargs": [{"type": "Entry"}]}]}
+{"obj": {"get": "l"}, "fn": "Ledger.lookup", "pargs": ["k"], "result": "k", "note": "the result the name e, played back as e", "calls": [{"obj": {"get": "s"}, "fn": "Store.get", "pargs": ["k"], "result": {"get": "e"}}]}
+{"obj": {"get": "l"}, "fn": "Ledger.count", "result": 2, "note": "set with expected, played back as the expected", "calls": [{"obj": {"get": "s"}, "fn": "Store.size", "result": {"set": "n", "expected": 2}}]}
+{"obj": {"get": "l"}, "fn": "Ledger.missing", "pargs": ["z"], "result": "missing", "note": "an exception by its type alone, with no message", "calls": [{"obj": {"get": "s"}, "fn": "Store.load", "pargs": ["z"], "exception": "KeyError"}]}
+{"obj": {"get": "l"}, "fn": "Ledger.key_map", "result": {"j": true, "k": true}, "note": "an object, a dict with string keys; the out parameter a dict", "calls": [{"obj": {"get": "s"}, "fn": "Store.keys_into", "pargs": [{"set": "m", "expected": {"j": true, "k": true}}]}]}
+{"obj": {"get": "l"}, "fn": "Ledger.tag_list", "result": ["j", "k"], "note": "the out parameter a set", "calls": [{"obj": {"get": "s"}, "fn": "Store.tags_into", "pargs": [{"set": "t", "type": "set", "expected": ["j", "k"]}]}]}
+{"obj": {"get": "l"}, "fn": "Ledger.doubled", "pargs": [4], "result": 8, "note": "a function passed as a value, matched by being that function", "calls": [{"obj": {"get": "s"}, "fn": "Store.apply", "pargs": [{"type": "function", "value": "ledger.double"}, 4], "result": 8}]}
+{"obj": {"get": "l"}, "fn": "Ledger.summary", "result": {"n": 2}, "note": "an object as a result, checked and played back", "calls": [{"obj": {"get": "s"}, "fn": "Store.describe", "result": {"n": 2}}]}
+{"obj": {"get": "l"}, "fn": "Ledger.count", "result": {"expected": 2, "compare": {"fn": "ledger.at_most", "pargs": [{"use": "actual"}, 5], "result": {"type": "bool", "expected": true}}}, "note": "a compare whose call's result is typed", "calls": [{"obj": {"get": "s"}, "fn": "Store.size", "result": 2}]}
+{"fn": "ledger.double", "pargs": [3], "result": 6, "note": "a free function named after its module"}

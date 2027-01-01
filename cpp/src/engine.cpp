@@ -450,7 +450,7 @@ void run_checks(const Json& form, const void* subject, const std::string& name, 
            Json::array());
     }
     ++s.checks_run;
-    check_result(&chk["result"], got, call, path);
+    check_result(chk.has("result") ? &chk["result"] : nullptr, got, call, path);  // omitted: unchecked
     s.check = -1;
   }
 }
@@ -1071,6 +1071,9 @@ const Json& end_played_back(const CallState& call) {
 const ValueEntry* played_value(const CallState& call) {
   State& s = st();
   const Json& exp = *s.expected[static_cast<size_t>(call.index)];
+  if (!exp.has("result"))  // REPLAY.md "JSONL recording format"
+    fail_error("invalid_recording", full_id(exp["fn"].s) + " returns a value, so a record of a call to it that is "
+                                        "played back needs a result");
   const Json& form = exp["result"];
   if (!(value_form(form) || set_with_value(form))) return nullptr;
   const ValueEntry* e = value_at(path_of(s.top, call.index) + ".res");
