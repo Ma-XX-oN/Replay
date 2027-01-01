@@ -9,11 +9,13 @@ repository, whose build it is.
 Usage:
   python replay_project.py dir <source-dir>
   python replay_project.py devkit <project> [--shim]
+  python replay_project.py version
 
 `dir` prints the project for a build whose source directory is <source-dir>;
 `devkit` prints frida-gum's devkit for this machine, getting it first if it
 isn't kept yet, and with `--shim`, on a second line, the folder of the DLL of
-its C functions a MinGW program links.
+its C functions a MinGW program links; `version` prints the version of
+frida-gum Replay pins.
 
 ## Overview
 
@@ -138,7 +140,9 @@ def shim(project, kit):
 
 
 def main(argv):
-  if len(argv) == 2 and argv[0] == 'dir':
+  if argv == ['version']:
+    print(FRIDA_VERSION)
+  elif len(argv) == 2 and argv[0] == 'dir':
     print(project_dir(argv[1]))
   elif len(argv) in (2, 3) and argv[0] == 'devkit' and argv[2:] in ([], ['--shim']):
     kit = devkit(argv[1])

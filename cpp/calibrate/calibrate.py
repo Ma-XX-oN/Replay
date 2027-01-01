@@ -51,9 +51,10 @@ HOME = os.path.dirname(HERE)  # Replay for C++
 sys.path.insert(0, os.path.join(HOME, 'tools'))
 import replay_project  # pylint: disable=wrong-import-position
 
-# The calibration program's own sources, from HOME: the facts it measures depend on them.
-CALIBRATION_SOURCES = ('calibrate/calibrate.cpp', 'calibrate/calibrate.py', 'calibrate/cache.py', 'include/Replay.hpp',
-                       'include/replay/replay_abi.hpp', 'include/replay/replay_jump.hpp',
+# The calibration program's own sources, from HOME, and how it's built: the facts it measures depend on them.
+CALIBRATION_SOURCES = ('calibrate/calibrate.cpp', 'calibrate/calibrate.py', 'calibrate/cache.py',
+                       'calibrate/CMakeLists.txt', 'cmake/replay_common.cmake', 'tools/replay_nested.py',
+                       'include/Replay.hpp', 'include/replay/replay_abi.hpp', 'include/replay/replay_jump.hpp',
                        'include/replay/replay_gum.hpp', 'src/replay_jump.cpp')
 # Every source of Replay's C++ harness, from HOME: the self-check's result holds for the engine it ran.
 ENGINE_SOURCES = CALIBRATION_SOURCES + (

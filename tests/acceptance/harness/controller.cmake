@@ -10,11 +10,10 @@
 #   without a shell, from the view's `cwd`, with REPLAY_RECORDING and
 #   REPLAY_RESULT set, the result file deleted before each.
 # MODE=production: runs production_check.py in a working copy of SRC.
-# MODE=calibrate: builds the written code's VIEW in a working copy through
-#   build.py, which calibrates the view's toolchain, and copies the calibration
-#   header it wrote to HEADER; fails the build if it can't.
+# MODE=ctest: runs, with CTEST, the CTest test named TEST in the build BUILD,
+#   the one Replay's CMake module added for that case.
 #
-# Every mode but calibrate writes what the last command did beside OUT:
+# Every mode writes what the last command did beside OUT:
 # OUT.result.json (Replay's result, if any), OUT.step (build or run), OUT.exit,
 # OUT.stdout and OUT.stderr; with CHECKS, after a run, the same again without
 # the check calls (REPLAY_CHECKS=0) as OUT.nochecks.*. It always ends well,
@@ -123,23 +122,8 @@ elseif(MODE STREQUAL "production")
   working_copy(written)
   run_step(run "${OUT}" "${WORK}" "${PYTHON}" production_check.py)
 
-elseif(MODE STREQUAL "calibrate")
-  working_copy(written)
-  set(ENV{REPLAY_RECORDING} "${WORK}/recordings/stack.jsonl")
-  set(ENV{REPLAY_RESULT} "${WORK}/build-result.json")
-  execute_process(COMMAND "${PYTHON}" build.py ${VIEW} WORKING_DIRECTORY "${WORK}" RESULT_VARIABLE rc
-                  OUTPUT_VARIABLE out ERROR_VARIABLE out)
-  set(header "${WORK}/build/generated/replay_calibration_${VIEW}.h")
-  if(NOT rc STREQUAL "0" OR NOT EXISTS "${header}")
-    string(LENGTH "${out}" n)
-    if(n GREATER 4000)
-      math(EXPR from "${n} - 4000")
-      string(SUBSTRING "${out}" ${from} -1 out)
-    endif()
-    message(FATAL_ERROR "calibrating the ${VIEW} view failed (exit ${rc}):\n${out}")
-  endif()
-  file(COPY_FILE "${header}" "${HEADER}")
-  return()
+elseif(MODE STREQUAL "ctest")
+  run_step(run "${OUT}" "${BUILD}" "${CTEST}" --test-dir "${BUILD}" -R "^${TEST}$" -V)  # the test's output too
 
 else()
   message(FATAL_ERROR "controller.cmake: no MODE ${MODE}")

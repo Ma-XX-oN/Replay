@@ -130,6 +130,17 @@ def production(e, outputs):
   return {'case': e['name'], 'ok': ok, 'problems': [] if ok else [out[-1500:] or 'no output'], 'output': out[-1500:]}
 
 
+def ctest(e, outputs):
+  """A case's CTest test, as Replay's CMake module added it: whether ctest passed it, and what it printed."""
+  prefix = os.path.join(outputs, e['id'])
+  out = (read(prefix + '.stdout') + read(prefix + '.stderr')).strip()
+  got = {'passed': exit_status(prefix + '.exit') == 0, 'output': out}
+  problems = [f'{k}: expected {want!r}, got {got[k]!r}' if k != 'output' else
+              f'output: expected {want!r}, got {out[-1500:]!r}'
+              for k, want in e['expect'].items() if not matches(got.get(k), want)]
+  return {'case': e['name'], 'ok': not problems, 'problems': problems, 'output': out[-1500:]}
+
+
 def facts(e, tags, judged):
   """The facts calibration measured for the view of the case `of` names, as the case expects them."""
   of = next((r for r in judged if r['case'] == e['of']), {'ok': False, 'problems': ['not run'], 'result': {}})
@@ -164,6 +175,8 @@ def judge(lang, tags, outputs, runs, work):
       judged.append(production(e, outputs))
     elif e.get('kind') == 'facts':
       judged.append(facts(e, tags, judged))
+    elif e.get('kind') == 'ctest':
+      judged.append(ctest(e, outputs))
     else:
       graph = lang == 'cpp' and not e.get('own_build')
       judged.append(case_result(lang, e, tags, outputs, os.path.join(runs if graph else work, e['id'])))

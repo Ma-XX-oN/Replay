@@ -763,6 +763,17 @@ Replay needs doesn't hold (see
 compiles the runner with the generated header and the calibration's,
 reporting `ERROR` if that fails.
 
+Replay for C++ comes with both, for a CMake project. Its module,
+`cpp/cmake/Replay.cmake`, adds a recording to the project's own test build
+with `replay_add_recording(<recording> VIEW <view> CODE <targets>)`: the
+code under test is compiled once, with Replay's flags added to its targets,
+Replay's engine and each view's calibration once per build, and each
+recording only its runner, with a CTest test that runs it as the controller
+would. A recording run through its own commands names Replay's build helper,
+`cpp/tools/replay_build.py <build-dir> <name>`, as its `build`, which builds
+those stages in order and reports why one failed, and the runner as its
+`run`.
+
 The controller accepts PASS only when `run` exits with status zero and
 its validated result reports complete PASS. Other reported outcomes
 require nonzero exit status. If a command fails without a valid result,
@@ -1433,19 +1444,16 @@ Clang 22.1.2 locally, and GCC 16.2 and Clang 23.1.8 in CI (see
   a derived class. With RTTI on, Replay could check a polymorphic result's
   dynamic type with `typeid`, and a form such as `dtype` could accept any
   class derived from the one named.
-- Many recordings at once: the protocol builds and runs one recording's
-  view at a time, so a C++ project with many recordings compiles the same
-  code, and Replay's engine, once for each. The proof (2026-12-30) builds
-  all its cases as one build instead. Each result is a file the build
-  makes, so the build tool runs the cases in parallel; the code and engine
-  are compiled once per view, and each recording only its runner. Its
-  slowest CI job went from about 25 minutes, with the cases run four at a
-  time, to about 11. Any build tool with a dependency graph and parallel
-  jobs can do this (Make, Ninja, MSBuild, Meson, Bazel). But compiling the
-  code under test needs the project's own flags and include paths, so the
-  graph belongs in the project's build. Replay could ship a small module per
-  build system, CMake first, that adds a recording's nodes, with the
-  protocol's per-recording `build` and `run` kept for everything else. A
-  language with nothing to compile, such as Python, needs no build system:
-  its recordings can simply run in parallel. For now Replay works with
-  CMake; other build systems will be considered as the work goes on.
+- Many recordings at once, in build systems other than CMake: the protocol
+  builds and runs one recording's view at a time, so a C++ project with many
+  recordings would compile the same code, and Replay's engine, once for
+  each. Replay's CMake module (see [Build and run protocol](#build-and-run-protocol))
+  adds every recording to the project's own build instead: the code and
+  engine are compiled once per view, each recording only its runner, and
+  the build tool runs them in parallel. The proof's slowest CI job went
+  from about 25 minutes, with the cases run four at a time, to about 11 that
+  way (2026-12-30). Any build tool with a dependency graph and parallel jobs
+  could do the same (Make, Meson, Bazel), with a module of its own; they'll
+  be considered as the work goes on. A language with nothing to compile,
+  such as Python, needs no build system: its recordings can simply run in
+  parallel.

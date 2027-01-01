@@ -1,9 +1,10 @@
 # Replay's acceptance suite, the cases of the proof of its design, as one
 # build: every case's result is a file the build makes, so the build tool runs
-# the cases in parallel and does what they share once. For C++, each code
-# state's code is compiled once, Replay's engine and the toolchain's
-# calibration once per view; each case compiles only its runner, with the
-# header generated from its recording, links, and runs. A case run through its
+# the cases in parallel and does what they share once. For C++, on Replay's
+# CMake module (cpp/cmake/Replay.cmake): each code state's code is compiled
+# once, Replay's engine and the toolchain's calibration once per view; each
+# case compiles only its runner, with the header generated from its
+# recording, links, and runs. A case run through its
 # recording's own commands instead: every Python case, and the C++ cases whose
 # build is what they test. The `check` target then judges every case
 # (harness/judge.py), from the cases in harness/cases-<lang>.jsonl.
@@ -25,7 +26,6 @@ set(HARNESS ${PROOF}/harness)
 set(OUT ${CMAKE_BINARY_DIR}/outputs)
 set(RUNS ${CMAKE_BINARY_DIR}/runs)
 set(WORK ${CMAKE_BINARY_DIR}/work)
-set(CAL_DIR ${CMAKE_BINARY_DIR}/calibration)
 file(MAKE_DIRECTORY ${OUT})
 set(CONTROLLER ${HARNESS}/controller.cmake)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${HARNESS}/cases.py ${HARNESS}/list_cases.py)
@@ -56,6 +56,7 @@ endif()
 
 if("cpp" IN_LIST REPLAY_LANGS)
   enable_language(CXX)
+  enable_testing()  # the CTest tests Replay's module adds, which the ctest cases run
   include(${HARNESS}/cpp.cmake)
 endif()
 
@@ -72,7 +73,9 @@ function(replay_case lang id state recording view how checks envfile)
     list(APPEND depends ${envfile})
   endif()
   if(lang STREQUAL "cpp")
-    list(APPEND depends ${CAL_DIR}/replay_calibration_${view}.h)  # its calibration, made once, before it
+    # The view's calibration, which Replay's module makes once, before it: the
+    # case's own build then finds the facts kept.
+    list(APPEND depends replay_calibration_${view})
   endif()
   add_custom_command(OUTPUT ${OUT}/${id}.done
                      COMMAND ${CMAKE_COMMAND} -DMODE=protocol -DLANG=${lang} -DSRC=${src}
@@ -82,6 +85,19 @@ function(replay_case lang id state recording view how checks envfile)
                              -DREPLAY_PROJECT_DIR=${REPLAY_PROJECT_DIR} -P ${CONTROLLER}
                      DEPENDS ${depends}
                      COMMENT "Case ${id} (${lang}), through its recording's commands")
+  set_property(GLOBAL APPEND PROPERTY REPLAY_OUTPUTS ${OUT}/${id}.done)
+endfunction()
+
+# A case of the CTest test Replay's module added for case `of`, run with ctest
+# once its runner is built. One at a time, since ctest keeps one log per build.
+function(replay_ctest lang id of)
+  get_property(previous GLOBAL PROPERTY REPLAY_LAST_CTEST)
+  add_custom_command(OUTPUT ${OUT}/${id}.done
+                     COMMAND ${CMAKE_COMMAND} -DMODE=ctest -DTEST=${of} -DBUILD=${CMAKE_BINARY_DIR}
+                             -DCTEST=${CMAKE_CTEST_COMMAND} -DOUT=${OUT}/${id} -P ${CONTROLLER}
+                     DEPENDS ${of} ${CONTROLLER} ${previous}
+                     COMMENT "Case ${id} (${lang}), case ${of}'s CTest test")
+  set_property(GLOBAL PROPERTY REPLAY_LAST_CTEST ${OUT}/${id}.done)
   set_property(GLOBAL APPEND PROPERTY REPLAY_OUTPUTS ${OUT}/${id}.done)
 endfunction()
 
