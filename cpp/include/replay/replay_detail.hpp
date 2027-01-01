@@ -1465,6 +1465,33 @@ R played_value_of(const CallState& call, const ValueEntry& e) {
 }
 
 /**
+ * A played-back call's result written as a name, {"get": name} (REPLAY.md
+ * "Results"): what the name is bound to, the object itself by pointer or
+ * reference, or a copy of the value. A smart pointer can't be one, since the
+ * object it would own is bound already, nor can a class that can't be copied.
+ */
+template <class R>
+R played_name(const CallState& call, const char* name) {
+  using T = Plain<R>;
+  if constexpr (std::is_reference_v<R>) {
+    (void)call;
+    return *static_cast<T*>(const_cast<void*>(bound_address(name, typeid(T))));
+  } else if constexpr (std::is_pointer_v<T> && std::is_object_v<std::remove_pointer_t<T>>) {
+    (void)call;
+    using U = std::remove_cv_t<std::remove_pointer_t<T>>;
+    return static_cast<T>(const_cast<void*>(bound_address(name, typeid(U))));
+  } else if constexpr ((is_pointer_like_v<R> && !std::is_pointer_v<T>) || !std::is_copy_constructible_v<T>) {
+    (void)call;
+    fail_error("invalid_recording", std::string(name) + ": a played-back " + type_name(typeid(T)) +
+                                        " can't be what a name is bound to");
+  } else {
+    T value = bound<T>(name);
+    if (played_binds(call)) played_bind(call, &value, &typed_copy<T>);
+    return value;
+  }
+}
+
+/**
  * One matched call: run it for real, or play it back when it raises the
  * signal. `after` handles its out parameters. A class returned by value
  * through a hidden pointer lands in the caller's object, which the hook's own
@@ -1517,6 +1544,7 @@ R run_hooked(const char* id, const void* self, const Json& args, const View* vie
     (void)form;
     return;
   } else {
+    if (form.has("get")) return played_name<R>(call, form["get"].s.c_str());
     if (const ValueEntry* v = played_value(call)) return played_value_of<R>(call, *v);
     if constexpr (std::is_class_v<Plain<R>> || is_pointer_like_v<R> || std::is_reference_v<R>)
       return played_back_object<R>(call, form, id, slot);
