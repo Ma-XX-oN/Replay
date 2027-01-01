@@ -81,11 +81,6 @@ class Failures:
     failure['stack'] = list(stack)
     self.first = failure
 
-  def fail(self, reason, message, **fields):
-    """Record the failure, unless one came first, and unwind the code under test."""
-    self.record(reason, message, **fields)
-    raise Stop()
-
 
 class ThreadHook:
   """`threading.excepthook` while a run lasts, for exceptions that end a thread the code under test
