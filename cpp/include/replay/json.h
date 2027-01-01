@@ -174,7 +174,11 @@ private:
       ++p;
     }
     if (fraction) return number(std::stod(t.substr(start, p - start)));
-    return Json(std::stoll(t.substr(start, p - start)));
+    try {
+      return Json(std::stoll(t.substr(start, p - start)));
+    } catch (const std::out_of_range&) {  // beyond long long, such as a large unsigned long long: as a double
+      return number(std::stod(t.substr(start, p - start)));
+    }
   }
 
   static std::string parse_string(const std::string& t, size_t& p) {
@@ -185,14 +189,62 @@ private:
       if (c != '\\') { out += c; continue; }
       char e = t[p++];
       switch (e) {
+        case 'b': out += '\b'; break;
+        case 'f': out += '\f'; break;
         case 'n': out += '\n'; break;
         case 't': out += '\t'; break;
         case 'r': out += '\r'; break;
-        case 'u': out += static_cast<char>(std::stoi(t.substr(p, 4), nullptr, 16)); p += 4; break;
-        default: out += e;
+        case 'u': {
+          unsigned long code = hex4(t, p);
+          if (code >= 0xD800 && code <= 0xDBFF && t.compare(p, 2, "\\u") == 0) {  // a surrogate pair: one character
+            size_t q = p + 2;
+            unsigned long low = hex4(t, q);
+            if (low >= 0xDC00 && low <= 0xDFFF) {
+              code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+              p = q;
+            }
+          }
+          append_utf8(out, code);
+          break;
+        }
+        default: out += e;  // '"', '\\' and '/' stand for themselves
       }
     }
     ++p;
     return out;
+  }
+
+  /** The four hex digits of a \u escape at p, as a number; p moves past them. */
+  static unsigned long hex4(const std::string& t, size_t& p) {
+    if (p + 4 > t.size()) throw std::runtime_error("a \\u escape in JSON needs four hex digits");
+    unsigned long v = 0;
+    for (int k = 0; k < 4; ++k) {
+      char h = t[p++];
+      v <<= 4;
+      if (h >= '0' && h <= '9') v |= static_cast<unsigned long>(h - '0');
+      else if (h >= 'a' && h <= 'f') v |= static_cast<unsigned long>(h - 'a' + 10);
+      else if (h >= 'A' && h <= 'F') v |= static_cast<unsigned long>(h - 'A' + 10);
+      else throw std::runtime_error("a \\u escape in JSON needs four hex digits");
+    }
+    return v;
+  }
+
+  /** Appends the UTF-8 encoding of the character `code` to out. */
+  static void append_utf8(std::string& out, unsigned long code) {
+    if (code < 0x80) {
+      out += static_cast<char>(code);
+    } else if (code < 0x800) {
+      out += static_cast<char>(0xC0 | (code >> 6));
+      out += static_cast<char>(0x80 | (code & 0x3F));
+    } else if (code < 0x10000) {
+      out += static_cast<char>(0xE0 | (code >> 12));
+      out += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+      out += static_cast<char>(0x80 | (code & 0x3F));
+    } else {
+      out += static_cast<char>(0xF0 | (code >> 18));
+      out += static_cast<char>(0x80 | ((code >> 12) & 0x3F));
+      out += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+      out += static_cast<char>(0x80 | (code & 0x3F));
+    }
   }
 };
