@@ -1,7 +1,7 @@
 /**
  * @file replay_engine.hpp
  * @author Adrian Hawryluk (adrianh.bsc@gmail.com)
- * @brief engine.cpp's functions, which hooks and the map call.
+ * @brief The engine's functions, which hooks and the map call.
  * @version 0.1
  * @date 2026-12-31
  * @copyright Copyright (c) 2026
@@ -43,8 +43,8 @@ namespace replay {
 /**
  * A place the not-implemented signal can jump back to (REPLAY.md "C++
  * objects and constructors", the signal), marked with setjmp. The jump back
- * is the way calibration chose for this view (REPLAY_JUMP_RESTORE, engine.cpp
- * on_signal).
+ * is the way calibration chose for this view (REPLAY_JUMP_RESTORE,
+ * playback.cpp on_signal).
  */
 struct Env : SetjmpMark {
   unsigned gum_state = 0;
@@ -58,9 +58,13 @@ struct Env : SetjmpMark {
  * first.
  */
 #define REPLAY_SETJMP(env) REPLAY_MARK_SETJMP(env)
+/** Makes a mark the newest this thread's signal comes back to. */
 void push_env(Env* env);
+/** Removes the newest mark, once the code it protects has returned, thrown, or the signal has come back. */
 void pop_env();
-void save_gum(Env* env);     // frida-gum's invocation state; no-ops without interception
+/** Saves frida-gum's invocation state in the mark; a no-op without interception. */
+void save_gum(Env* env);
+/** Restores what save_gum saved, which a jump or exception past hooks skipped; a no-op without interception. */
 void restore_gum(Env* env);
 
 /** How an intercepted call is handled. */
@@ -70,6 +74,7 @@ struct CallState {
 };
 /** A hooked call, before it runs: its arguments as JSON (for reports) and as Views (null for none). */
 CallState begin_call(const char* id, const void* self, const Json& args, bool ctor, const View* views);
+/** A real call returned: checks its result, or binds the object it built or returned. */
 void end_real(const CallState& call, const Ret& result, const void* self);
 /** A real call threw: returns if it's the exception the recording expects, else fails. */
 void end_real_exception(const CallState& call, const char* id, std::exception_ptr e);
@@ -79,6 +84,7 @@ const Json& end_played_back(const CallState& call);
 const ValueEntry* played_value(const CallState& call);
 /** Whether a played-back value is bound to a name, or is the result written as a call. */
 bool played_binds(const CallState& call);
+/** Binds a played-back value to its name, or keeps it as the result written as a call; `copy` copies it. */
 void played_bind(const CallState& call, const void* value, Copier copy);
 /** How a played-back object is built: the `type` with `pargs` or `value`, or null for its default constructor. */
 const ValueEntry* object_entry(const CallState& call);
@@ -95,6 +101,7 @@ const Json* out_form(const CallState& call, std::size_t index);
 void out_real(const CallState& call, std::size_t index, const View& actual);
 /** After a played-back call: the value to write into out parameter `index` (its `expected`), or null. */
 const ValueEntry* out_played(const CallState& call, std::size_t index);
+/** After a played-back call: binds out parameter `index`'s name to the value written into it; `copy` copies it. */
 void out_bind(const CallState& call, std::size_t index, const void* value, Copier copy);
 #ifdef REPLAY_INTERCEPT
 /**
@@ -121,6 +128,7 @@ bool passing();
 void assigned(bool move, const void* target, const void* source);
 /** A copy or move construction of a type an argument copies or moves: the next matched call checks it. */
 void constructed(bool move, const void* target, const void* source);
+/** FAIL unexpected_exception: matched call `call`, of `id`, threw `e`, which the recording doesn't expect. */
 [[noreturn]] void unexpected_exception(const CallState& call, const char* id, std::exception_ptr e);
 /** What an exception is, for a report: its type and message, as far as Replay can tell. */
 std::string describe(std::exception_ptr e);

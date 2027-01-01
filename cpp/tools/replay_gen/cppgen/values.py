@@ -40,7 +40,7 @@ QUALIFIED = re.compile(r'^(?:::)?[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*$')
 
 
 def is_value_form(form):
-  """Whether a form is a value the generated code makes or checks (engine.cpp's value_form)."""
+  """Whether a form is a value the generated code makes or checks (state.cpp's value_form)."""
   if not isinstance(form, dict):
     return True  # a literal, null among them, or an array
   if any(k in form for k in FORM_KEYS):

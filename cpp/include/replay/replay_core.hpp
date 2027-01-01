@@ -14,7 +14,7 @@
  *
  * - `type_name`, `fail_error`, `compare_failed`, `bound_address`
  *
- *   engine.cpp's functions, which the generated code and the templates call.
+ *   The engine's functions, which the generated code and the templates call.
  *
  * - `bound<T>(name)`, `bound_any(name)`
  *
@@ -36,15 +36,16 @@ namespace replay {
 template <class T>
 using Plain = std::remove_cv_t<std::remove_reference_t<T>>;
 
-/** A type's name as the source writes it (engine.cpp). */
+/** A type's name as the source writes it (failures.cpp). */
 std::string type_name(const std::type_info& type);
+/** Writes an ERROR result with `reason` and `message`, and ends the process (failures.cpp). */
 [[noreturn]] void fail_error(const std::string& reason, const std::string& message);
 
-/** Notes that call `index` (1-based) of a `compare` list failed, for the report; returns false (engine.cpp). */
+/** Notes that call `index` (1-based) of a `compare` list failed, for the report; returns false (failures.cpp). */
 bool compare_failed(int index);
 
 /**
- * engine.cpp: where the object or value bound to `name` is, for a name
+ * names.cpp: where the object or value bound to `name` is, for a name
  * inside a value the generated code makes; ERROR if it isn't bound, or is a
  * value of a type other than `type`.
  */

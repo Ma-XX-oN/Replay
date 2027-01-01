@@ -49,6 +49,8 @@ SOURCES = ('calibrate/calibrate.cpp', 'calibrate/calibrate.py', 'src/engine.cpp'
            'tools/replay_gen/cppgen/values.py', 'tools/replay_gen/cppgen/compare.py',
            'tools/replay_gen/cppgen/emit.py', 'include/replay/replay_gum.hpp', 'src/replay_internal.h',
            'src/replay_jump.cpp', 'include/replay/replay_jump.hpp', 'include/Replay.hpp', 'src/runner.cpp',
+           'src/engine_state.h', 'src/state.cpp', 'src/names.cpp', 'src/failures.cpp', 'src/matching.cpp',
+           'src/playback.cpp',
            'src/symbols.cpp', 'calibrate/selfcheck/selfcheck.h', 'calibrate/selfcheck/selfcheck.cpp',
            'calibrate/selfcheck/selfcheck.jsonl')
 EXE = '.exe' if os.name == 'nt' else ''

@@ -18,7 +18,7 @@
  *
  * - `character_json`
  *
- *   A character as a recording writes it (engine.cpp).
+ *   A character as a recording writes it (failures.cpp).
  */
 
 #pragma once
@@ -58,7 +58,7 @@ Json write_json(const T& v);
 /**
  * A character as a recording writes it, {"type": "char", "value": "a"}: the
  * character itself when its code is a Unicode character no more than `max`,
- * otherwise the code (engine.cpp).
+ * otherwise the code (failures.cpp).
  */
 Json character_json(long long code, long long max, const std::type_info& type);
 

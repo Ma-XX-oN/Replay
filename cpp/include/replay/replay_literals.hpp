@@ -56,7 +56,7 @@ template <> struct IsChar<char32_t> : std::true_type {};
 template <class T>
 constexpr bool is_char_v = IsChar<std::remove_cv_t<T>>::value;
 
-/** ERROR: a bare string or number, as `written`, where a character of `type` goes (engine.cpp). */
+/** ERROR: a bare string or number, as `written`, where a character of `type` goes (failures.cpp). */
 [[noreturn]] void bare_character(const std::string& written, const std::type_info& type);
 
 /**
@@ -100,7 +100,7 @@ constexpr auto number(V n) {
 
 /**
  * The code point of a one-character UTF-8 string, which must be no more than
- * `max`; ERROR for anything else, naming `type` (engine.cpp).
+ * `max`; ERROR for anything else, naming `type` (failures.cpp).
  */
 char32_t one_character(const char* s, std::size_t n, char32_t max, const std::type_info& type);
 
