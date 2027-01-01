@@ -524,9 +524,13 @@ under test (`<lang>/src/`) with `<lang>/stages/<state>/` laid over it.
 | 159 | written | ledger | surface | C++ only: PASS: the Ledger on a Store |
 | 160 | written | ledger | implementation | C++ only: PASS: a check call with an argument, null pointers, typed values whose value is a bool or an object, every JSON escape, an `unsigned long long` too big for `long long` |
 | 161 | store-skeleton | ledger | implementation | C++ only: PASS: a name's value, null pointers and an object its default constructor builds, played back |
-| 162 | store-skeleton | ledger-no-result | implementation | C++ only: ERROR `invalid_recording`: a played-back call whose record gives no result |
-| 163 | written | ledger-no-result | implementation | C++ only: PASS: the same recording with the call real, its result unchecked |
+| 162 | store-skeleton | ledger-no-result | implementation | PASS: played-back calls whose records give no result return their types' defaults: in C++ 0, a null pointer and a null `std::unique_ptr`; in Python `None` |
+| 163 | written | ledger-no-result | implementation | PASS: the same recording with the calls real, their results unchecked |
 | 164 | written | ledger-escape-wrong | surface | C++ only: FAIL `result_mismatch`, interaction 3: the report's `expected` the characters the recording's escapes stand for |
+| 165 | store-skeleton | ledger-no-default | implementation | C++ only: ERROR `invalid_recording`: a played-back call with no result, of a class with no default constructor |
+| 166 | written | ledger-no-default | implementation | C++ only: PASS: the same recording with the call real, its result unchecked |
+| 167 | written | ledger-report | surface | PASS: an out parameter with only its type, built with no arguments |
+| 168 | written | ledger-report | implementation | PASS: the same, its class's constructor hooked: Replay's own construction passes the hook |
 
 ## Running the cases
 

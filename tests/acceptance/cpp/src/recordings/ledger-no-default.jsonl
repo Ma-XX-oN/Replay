@@ -1,0 +1,4 @@
+{"surface": {"build": ["python", "build.py", "surface"], "run": ["python", "run.py", "surface"]}, "implementation": {"build": ["python", "build.py", "implementation"], "run": ["python", "run.py", "implementation"]}, "imports": ["#include \"ledger.h\"", "#include \"init_proof.h\""], "init": {"setup": "proof_setup()", "teardown": "proof_teardown()"}, "symbol-table": {"Store": "Store::Store()", "Ledger": "Ledger::Ledger(Store&)", "tag_of": "Ledger::tag_of(const std::string&) const", "Store.tag": "Store::tag(const std::string&) const"}}
+{"fn": "Store", "ctor": {"set": "s"}}
+{"fn": "Ledger", "pargs": [{"get": "s"}], "ctor": {"set": "l"}}
+{"obj": {"get": "l"}, "fn": "tag_of", "pargs": ["k"], "result": "k", "note": "Store::tag returns a Tag, which has no default constructor, and its record gives no result: nothing to play back", "calls": [{"obj": {"get": "s"}, "fn": "Store.tag", "pargs": ["k"]}]}

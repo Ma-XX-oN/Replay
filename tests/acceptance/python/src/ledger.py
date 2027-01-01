@@ -1,7 +1,8 @@
 """Ledger: an API under test on a Store, for the forms the other contracts don't use: results played back
-as a name, as `set` with `expected` and as an exception by its type alone; out parameters that are a dict
-and a set; a function passed as a value; an argument matched by its type alone; objects; a compare whose
-call's result is typed; and a free function named after its module."""
+as a name, as `set` with `expected`, as an exception by its type alone, and with no result at all; out
+parameters that are a dict, a set, and an object of the Store's layer whose constructor is hooked; a
+function passed as a value; an argument matched by its type alone; objects; a compare whose call's result is
+typed; and a free function named after its module."""
 
 
 def double(x):
@@ -19,6 +20,13 @@ class Entry:
 
   def __init__(self, key):
     self.key = key
+
+
+class Report:
+  """What a Ledger reports: of the Store's layer, below the Ledger."""
+
+  def __init__(self):
+    self.entries = 0
 
 
 class Store:
@@ -109,3 +117,12 @@ class Ledger:
   def summary(self):
     """The store's description."""
     return self.store.describe()
+
+  def report(self, out):
+    """Gives the Report out how many entries the store keeps, and returns that count, as out holds it."""
+    out.entries = self.store.size()
+    return out.entries
+
+  def fresh(self):
+    """A new Report's count of entries, 0."""
+    return Report().entries

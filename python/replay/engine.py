@@ -389,8 +389,14 @@ class Engine:
     free = isinstance(owner, types.ModuleType)
     if free and 'obj' in rec:
       raise RecordingError(f'{rec["fn"]} is a free function: it takes no obj')
-    args = [self.values.argument(a) for a in rec.get('pargs', [])]
-    kwargs = {k: self.values.argument(v) for k, v in rec.get('nargs', {}).items()}
+    # The arguments are Replay's own: building one, such as an out parameter's
+    # object of a class whose constructor the recording hooks, goes unmatched.
+    was, self.internal = self.internal, True
+    try:
+      args = [self.values.argument(a) for a in rec.get('pargs', [])]
+      kwargs = {k: self.values.argument(v) for k, v in rec.get('nargs', {}).items()}
+    finally:
+      self.internal = was
     raised = None
     actual = None
     self.own = (owner, attr)

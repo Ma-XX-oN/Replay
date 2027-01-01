@@ -89,9 +89,9 @@ const Json& end_played_back(const CallState& call) {
 const ValueEntry* played_value(const CallState& call) {
   State& s = st();
   const Json& exp = *s.expected[static_cast<size_t>(call.index)];
-  if (!exp.has("result"))  // REPLAY.md "JSONL recording format"
-    fail_error("invalid_recording", full_id(exp["fn"].s) + " returns a value, so a record of a call to it that is "
-                                        "played back needs a result");
+  // No result: no value, so the hook returns its type's default, T{}, or an
+  // object its default constructor builds (REPLAY.md "JSONL recording format").
+  if (!exp.has("result")) return nullptr;
   const Json& form = exp["result"];
   if (!(value_form(form) || set_with_value(form))) return nullptr;
   const ValueEntry* e = value_at(path_of(s.top, call.index) + ".res");

@@ -88,8 +88,21 @@ class ArgumentTest(unittest.TestCase):
   def test_an_in_out_value_goes_in(self):
     self.assertEqual(self.values.argument({'set': 'o', 'value': [1], 'expected': [1, 2]}), [1])
 
+  def test_a_typed_out_parameter_is_built_with_no_arguments(self):
+    # As C++ default-constructs an out parameter with nothing to start from.
+    self.assertIsInstance(self.values.argument({'set': 'o', 'type': 'shapes.Token'}), self.module.Token)
+    self.assertIsInstance(self.values.argument({'set': 'o', 'type': 'shapes.Less', 'expected': {}}), self.module.Less)
+
+  def test_a_typed_out_parameter_that_needs_arguments(self):
+    with self.assertRaisesRegex(RecordingError, r'Point can\'t be built with no arguments.*"value" or "pargs"'):
+      self.values.argument({'set': 'o', 'type': 'Point'})
+
   def test_a_type_alone_is_built_with_no_arguments(self):
     self.assertIsInstance(self.values.argument({'type': 'shapes.Less'}), self.module.Less)
+
+  def test_a_type_alone_that_needs_arguments(self):
+    with self.assertRaisesRegex(RecordingError, r'Point can\'t be built with no arguments'):
+      self.values.argument({'type': 'Point'})
 
   def test_anything_else_is_its_value(self):
     self.assertEqual(self.values.argument({'type': 'Point', 'pargs': [3, 4]}), self.module.Point(3, 4))

@@ -269,9 +269,13 @@ Each subsequent record describes one call the harness makes:
   arguments, such as C++ or JavaScript, is an ERROR.
 - `result`: expected returned value, in one of the forms below. When
   `result` is omitted, the result isn't checked, and a played-back call
-  returns nothing, as fits a function with no return value (`void` in C++).
-  A function that does return a value needs a `result` wherever it may be
-  played back; without one, in C++, the recording is an ERROR. `null`
+  returns its type's default: nothing for a function with no return value
+  (`void` in C++); `None` in Python; in C++, `T{}` of the declared return
+  type, so 0, `false`, a null pointer or smart pointer, or an object its
+  default constructor builds. A class with no default constructor has
+  nothing to build it from, and is an ERROR. The proof is weaker for it:
+  what the code under test does with that value is checked only through
+  what it returns and the calls it makes. `null`
   checks for `None`, or in C++ for a null pointer or smart pointer, and a
   played-back call then returns that.
 - `exception`: expected exception: its type, such as `"OutOfBounds"`, or
@@ -323,7 +327,14 @@ type to pass a value by reference needs a mutable object there.
 
 - **In a top-level record,** the harness passes the argument: `value` is
   what it passes, and `expected` is checked after the call. With `copied`
-  or `moved`, it copies or moves its own object into the parameter.
+  or `moved`, it copies or moves its own object into the parameter. An out
+  parameter with nothing to start from starts as an object built with no
+  arguments: in C++ its declared type, default-constructed; in Python the
+  class `type` names, as in `{"set": "r", "type": "Report"}`, or otherwise
+  an empty list, dict or set like its `expected`, or `None`. A class that
+  can't be built that way needs a `value`. Building it is the harness's own
+  call, so a hooked constructor, such as one of the next layer's classes,
+  passes it through unmatched.
 - **In `calls`,** the code under test passes the argument: `value` is
   checked against what it passed. `expected` is checked after a real call,
   and written into the argument when the call is played back, since the
@@ -1417,6 +1428,11 @@ Clang 22.1.2 locally, and GCC 16.2 and Clang 23.1.8 in CI (see
   tried yet.
 - JavaScript, after Python and C++: `#private` fields need a temporary
   rename in the test build.
+- The type of a real C++ result, a tightening for later: `type` on a real
+  result is left to the compiler, which can't see a pointer or reference to
+  a derived class. With RTTI on, Replay could check a polymorphic result's
+  dynamic type with `typeid`, and a form such as `dtype` could accept any
+  class derived from the one named.
 - Many recordings at once: the protocol builds and runs one recording's
   view at a time, so a C++ project with many recordings compiles the same
   code, and Replay's engine, once for each. The proof (2026-12-30) builds

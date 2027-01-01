@@ -25,6 +25,10 @@ std::string Store::echo(const std::string&) const { replay_not_implemented(); }
 
 int Store::merge(const std::map<std::string, int>&) { replay_not_implemented(); }
 
+Tag Store::tag(const std::string&) const { replay_not_implemented(); }
+
+Report::Report() = default;
+
 Ledger::Ledger(Store& store) : store_(store) {}
 
 bool Ledger::empty() const { return store_.size() == 0; }
@@ -49,3 +53,15 @@ bool Ledger::flag(bool on) const { return on; }
 int Ledger::merge(const std::map<std::string, int>& counts) { return store_.merge(counts); }
 
 unsigned long long Ledger::biggest() const { return std::numeric_limits<unsigned long long>::max(); }
+
+std::string Ledger::tag_of(const std::string& key) const { return store_.tag(key).name; }
+
+int Ledger::report(Report& out) const {
+  out.entries = store_.size();
+  return out.entries;
+}
+
+int Ledger::fresh() const {
+  Report r;
+  return r.entries;
+}
