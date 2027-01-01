@@ -25,8 +25,11 @@ class SameValueTest(unittest.TestCase):
     self.assertFalse(same_value([1], [1, 2]))
     self.assertFalse(same_value([1], (1,)))
 
-  def test_an_object_is_never_the_same_value(self):
-    self.assertFalse(same_value({'a': 1}, {'a': 1}))
+  def test_an_object_is_a_dict_with_string_keys(self):  # REPLAY.md "Values": an object for a dict
+    self.assertTrue(same_value({'a': 1, 'b': [2]}, {'b': [2], 'a': 1}))
+    self.assertFalse(same_value({'a': 1}, {'a': 1.0}))
+    self.assertFalse(same_value({'a': 1}, {'a': 1, 'b': 2}))
+    self.assertFalse(same_value({'a': 1}, [('a', 1)]))
 
 
 class MatcherTest(unittest.TestCase):
@@ -89,6 +92,13 @@ class MatcherTest(unittest.TestCase):
     self.assertFalse(self.matcher.matches([{'get': 'b'}, 3], [b, 4]))
     self.assertTrue(self.matcher.matches({'symbol': 'shapes.ORIGIN'}, self.module.Point(0, 0)))
     self.assertTrue(self.matcher.matches('a', 'a'))
+
+  def test_an_object_whose_values_are_positions_of_their_own(self):
+    b = object()
+    self.names.bind('b', b)
+    self.assertTrue(self.matcher.matches({'x': {'get': 'b'}, 'n': 3}, {'n': 3, 'x': b}))
+    self.assertFalse(self.matcher.matches({'x': {'get': 'b'}, 'n': 3}, {'x': b}))
+    self.assertFalse(self.matcher.matches({'n': 3}, [3]))
 
   def test_out_matches(self):
     self.assertTrue(self.matcher.out_matches({'set': 'o', 'expected': [1, 2]}, [1, 2]))
