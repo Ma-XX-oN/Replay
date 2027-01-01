@@ -1,0 +1,5 @@
+{"surface": {"build": ["python", "build.py", "surface"], "run": ["python", "run.py", "surface"]}, "implementation": {"build": ["python", "build.py", "implementation"], "run": ["python", "run.py", "implementation"]}, "imports": ["#include \"pool.h\"", "#include \"init_proof.h\""], "init": {"setup": "proof_setup()", "teardown": "proof_teardown()"}, "symbol-table": {"Pool": "Pool::Pool(int)", "take": "Pool::take()", "send": "Connection::send(const std::string&)"}}
+{"fn": "Pool", "pargs": [1], "ctor": {"set": "p"}}
+{"obj": {"get": "p"}, "fn": "take", "result": {"set": "c"}}
+{"obj": {"get": "c"}, "fn": "send", "pargs": ["hi"], "result": {"set": "k"}}
+{"obj": {"get": "c"}, "fn": "send", "pargs": ["hey"], "result": {"get": "k"}, "note": "send(\"hey\") is 3, not the 2 bound to k"}

@@ -1,0 +1,3 @@
+{"surface": {"build": ["python", "build.py", "surface"], "run": ["python", "run.py", "surface"]}, "implementation": {"build": ["python", "build.py", "implementation"], "run": ["python", "run.py", "implementation"]}, "imports": ["#include \"pool.h\"", "#include \"init_proof.h\""], "init": {"setup": "proof_setup()", "teardown": "proof_teardown()"}, "symbol-table": {"Pool": "Pool::Pool(int)", "take": "Pool::take()"}}
+{"fn": "Pool", "pargs": [0], "ctor": {"set": "p"}}
+{"obj": {"get": "p"}, "fn": "take", "exception": "std::runtime_error", "note": "take throws PoolEmpty, a subclass of std::runtime_error: the type must be exact"}

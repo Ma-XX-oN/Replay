@@ -1,0 +1,3 @@
+{"surface": {"run": ["python", "-m", "replay", "--surface"]}, "implementation": {"run": ["python", "-m", "replay", "--implementation"]}, "imports": ["from pool import Pool, PoolEmpty", "from connection import Connection", "from init_proof import setup, teardown"], "init": {"setup": "setup()", "teardown": "teardown()"}}
+{"fn": "Pool.__init__", "pargs": [0], "ctor": {"set": "p"}}
+{"obj": {"get": "p"}, "fn": "Pool.take", "exception": "Exception", "note": "take raises PoolEmpty, a subclass of Exception: the type must be exact"}

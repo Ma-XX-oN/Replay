@@ -1,0 +1,4 @@
+{"surface": {"build": ["python", "build.py", "surface"], "run": ["python", "run.py", "surface"]}, "implementation": {"build": ["python", "build.py", "implementation"], "run": ["python", "run.py", "implementation"]}, "imports": ["#include \"ledger.h\"", "#include \"init_proof.h\""], "init": {"setup": "proof_setup()", "teardown": "proof_teardown()"}, "symbol-table": {"Store": "Store::Store()", "Ledger": "Ledger::Ledger(Store&)", "echo": "Ledger::echo(const std::string&) const"}}
+{"fn": "Store", "ctor": {"set": "s"}}
+{"fn": "Ledger", "pargs": [{"get": "s"}], "ctor": {"set": "l"}}
+{"obj": {"get": "l"}, "fn": "echo", "pargs": ["e"], "result": "\u00e9\ud83d\ude00", "note": "echo(\"e\") is \"e\": the report gives the expected value the recording's escapes stand for"}

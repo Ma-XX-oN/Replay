@@ -503,6 +503,28 @@ under test (`<lang>/src/`) with `<lang>/stages/<state>/` laid over it.
 | 140 | written | shop-shared-held | implementation | C++ only: PASS, a real `std::shared_ptr` with its deleter held by Replay to the end of the run |
 | 141 | written | maker-base | implementation | C++ only: PASS, a C++17 aggregate with a base returned by value, bound through its pointer or at first use as calibration found |
 | 142 | maker-skeleton | maker-base | implementation | C++ only: PASS, the same played back, built as `Trio{{2, 3}, 4}` |
+| 143 | written | pool-get-wrong | surface | FAIL `result_mismatch`, interaction 4: a result `{"get": "k"}`, another value |
+| 144 | written | pool-set-wrong | surface | FAIL `result_mismatch`, interaction 3: a `set` whose `expected` is another value |
+| 145 | written | pool-check-throws | surface | FAIL `unexpected_exception`, interaction 2, check 1: a record's own check throws; its `result` omitted, unchecked |
+| 146 | written | pool-wrong-exception | surface | FAIL `exception_mismatch`, interaction 2: an exception of another type |
+| 147 | written | pool-subclass-exception | surface | FAIL `exception_mismatch`, interaction 2: an exception of a subclass of the type recorded |
+| 148 | pop-wrong | stack | implementation | FAIL `result_mismatch`, interaction 4: pop returns other than what its result-call returned |
+| 149 | array-ctor-skeleton | stack | implementation | Python only: FAIL `not_implemented`, interaction 1, call 1: a constructor not written |
+| 150 | written | worker-tell-wrong | implementation | Python only: FAIL `argument_mismatch`, interaction 6, call 1: a failure on a thread whose caller returns normally |
+| 151 | written | ledger | surface | Python only: PASS: the Ledger on a Store |
+| 152 | written | ledger | implementation | Python only: PASS: objects, out parameters that are a dict and a set, a function passed as a value, an argument matched by its type alone, a typed compare result, a free function named after its module |
+| 153 | store-skeleton | ledger | implementation | Python only: PASS: every form played back, a name, `set` with `expected`, an exception by type alone, the out parameters |
+| 154 | store-skeleton | ledger | surface | Python only: FAIL `not_implemented`, interaction 4 |
+| 155 | attach-skips | client | implementation | C++ only: FAIL `copy_mismatch`, interaction 5, call 1: a copy declared and never made |
+| 156 | written | kinds-wide-wrong | surface | C++ only: FAIL `result_mismatch`, interaction 2: a `char32_t` of three bytes of UTF-8, reported as the character |
+| 157 | written | kinds-astral-wrong | surface | C++ only: FAIL `result_mismatch`, interaction 2: a `char32_t` of four bytes of UTF-8, reported as the character |
+| 158 | written | kinds-overflow-unexpected | surface | C++ only: FAIL `unexpected_exception`, interaction 2: an exception that isn't a `std::exception` |
+| 159 | written | ledger | surface | C++ only: PASS: the Ledger on a Store |
+| 160 | written | ledger | implementation | C++ only: PASS: a check call with an argument, null pointers, typed values whose value is a bool or an object, every JSON escape, an `unsigned long long` too big for `long long` |
+| 161 | store-skeleton | ledger | implementation | C++ only: PASS: a name's value, null pointers and an object its default constructor builds, played back |
+| 162 | store-skeleton | ledger-no-result | implementation | C++ only: ERROR `invalid_recording`: a played-back call whose record gives no result |
+| 163 | written | ledger-no-result | implementation | C++ only: PASS: the same recording with the call real, its result unchecked |
+| 164 | written | ledger-escape-wrong | surface | C++ only: FAIL `result_mismatch`, interaction 3: the report's `expected` the characters the recording's escapes stand for |
 
 ## Running the cases
 
