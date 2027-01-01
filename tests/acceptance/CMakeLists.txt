@@ -15,6 +15,13 @@
 cmake_minimum_required(VERSION 3.21)  # file(COPY_FILE)
 project(replay_proof_cases LANGUAGES NONE)
 
+# The configuration the cases built through their own commands use (build.py),
+# unless another is given: calibration keeps its facts by the flags, so the
+# graph's and theirs are the same, measured once.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "The configuration the cases are built in" FORCE)
+endif()
+
 set(REPLAY_LANGS "cpp;python" CACHE STRING "The languages whose cases are built and run")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
