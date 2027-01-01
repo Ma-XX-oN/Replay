@@ -38,6 +38,12 @@ HOME = os.path.dirname(HERE)  # Replay for C++
 # Every source of Replay's C++ harness, from HOME: the self-check's result holds for the engine it ran.
 SOURCES = ('calibrate/calibrate.cpp', 'calibrate/calibrate.py', 'src/engine.cpp', 'src/intercept.cpp',
            'include/replay/json.h', 'include/replay/replay_abi.hpp', 'include/replay/replay_detail.hpp',
+           'include/replay/replay_calibrated.hpp', 'include/replay/replay_core.hpp',
+           'include/replay/replay_literals.hpp', 'include/replay/replay_writer.hpp', 'include/replay/replay_bound.hpp',
+           'include/replay/replay_entries.hpp', 'include/replay/replay_signatures.hpp',
+           'include/replay/replay_objects.hpp', 'include/replay/replay_engine.hpp',
+           'include/replay/replay_harness_objects.hpp', 'include/replay/replay_symbol_map.hpp',
+           'include/replay/replay_fact_checks.hpp', 'include/replay/replay_hooks.hpp',
            'tools/replay_gen/replay_gen.py', 'tools/replay_gen/cppgen/__init__.py',
            'tools/replay_gen/cppgen/recording.py', 'tools/replay_gen/cppgen/identifiers.py',
            'tools/replay_gen/cppgen/values.py', 'tools/replay_gen/cppgen/compare.py',
