@@ -1,8 +1,10 @@
 // Ledger: an API under test on a Store, for the forms the other contracts
 // don't use: results played back as null pointers, as an object its default
-// constructor builds, and with no value at all; a check call with arguments;
-// typed values whose value is a bool or an object; strings with every escape
-// JSON has; and an unsigned long long too big for long long.
+// constructor builds, and with no value at all; results a record leaves out,
+// played back as their type's default, and a class with none; an out
+// parameter of the Store's layer whose constructor is hooked; a check call
+// with arguments; typed values whose value is a bool or an object; strings
+// with every escape JSON has; and an unsigned long long too big for long long.
 
 #pragma once
 
@@ -16,6 +18,20 @@ struct Item {
   /** @param k Its key. */
   explicit Item(const std::string& k) : key(k) {}
   std::string key;
+};
+
+/** A named tag, which has no default constructor. */
+struct Tag {
+  /** @param n Its name. */
+  explicit Tag(const std::string& n) : name(n) {}
+  std::string name;
+};
+
+/** What a Ledger reports: of the Store's layer, below the Ledger. */
+class Report {
+ public:
+  Report();
+  int entries = 0;  ///< how many entries the store keeps
 };
 
 /** Keeps entries by key: the dependency, below the Ledger. */
@@ -46,6 +62,9 @@ class Store {
 
   /** @return The sum of the counts. */
   int merge(const std::map<std::string, int>& counts);
+
+  /** @return A tag named key. */
+  Tag tag(const std::string& key) const;
 
  private:
   std::map<std::string, Item> entries_;
@@ -87,6 +106,18 @@ class Ledger {
 
   /** @return The largest unsigned long long, 18446744073709551615. */
   unsigned long long biggest() const;
+
+  /** @return The name of the store's tag for key. */
+  std::string tag_of(const std::string& key) const;
+
+  /**
+   * @param out Given how many entries the store keeps.
+   * @return That count, as out holds it.
+   */
+  int report(Report& out) const;
+
+  /** @return A new Report's count of entries, 0. */
+  int fresh() const;
 
  private:
   Store& store_;

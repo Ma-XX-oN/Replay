@@ -1,0 +1,6 @@
+{"surface": {"run": ["python", "-m", "replay", "--surface"]}, "implementation": {"run": ["python", "-m", "replay", "--implementation"]}, "imports": ["from ledger import Entry, Ledger, Report, Store", "from init_proof import setup, teardown"], "init": {"setup": "setup()", "teardown": "teardown()"}, "note": "An out parameter of the Store's layer, whose constructor the recording hooks."}
+{"fn": "Store.__init__", "ctor": {"set": "s"}}
+{"fn": "Ledger.__init__", "pargs": [{"get": "s"}], "ctor": {"set": "l"}}
+{"obj": {"get": "l"}, "fn": "Ledger.fresh", "result": 0, "note": "Report's constructor is called by the code under test here, so it's hooked", "calls": [{"fn": "Report.__init__", "ctor": {"set": "f"}}]}
+{"obj": {"get": "l"}, "fn": "Ledger.add", "pargs": ["a"], "calls": [{"obj": {"get": "s"}, "fn": "Store.put", "pargs": [{"type": "Entry"}]}]}
+{"obj": {"get": "l"}, "fn": "Ledger.report", "pargs": [{"set": "r", "type": "Report"}], "result": 1, "note": "an out parameter with nothing to start from: Replay builds a Report with no arguments, its own construction, which the constructor's hook passes", "calls": [{"obj": {"get": "s"}, "fn": "Store.size", "result": 1}]}

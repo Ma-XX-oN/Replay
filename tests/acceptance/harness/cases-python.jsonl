@@ -125,4 +125,9 @@
 {"name": "152 Ledger implementation, all written", "state": "written", "recording": "ledger", "view": "implementation", "expect": {"verified": 24, "real_calls": 10, "played_back": 0}, "markers": true}
 {"name": "153 Ledger implementation, Store a skeleton: every form played back", "state": "store-skeleton", "recording": "ledger", "view": "implementation", "expect": {"verified": 24, "real_calls": 0, "played_back": 10}, "markers": true}
 {"name": "154 Ledger surface, Store a skeleton", "state": "store-skeleton", "recording": "ledger", "view": "surface", "expect": {"status": "FAIL", "reason": "not_implemented", "interaction": 4, "actual.fn": "Store.put"}, "markers": true}
+{"section": "Defaults (2027-01-01): a played-back call with no result returns None; an out parameter with only its type is built with no arguments, as Replay's own construction, which a hooked constructor passes."}
+{"name": "162 a played-back call whose record gives no result: None", "state": "store-skeleton", "recording": "ledger-no-result", "view": "implementation", "expect": {"verified": 4, "real_calls": 0, "played_back": 1}, "markers": true}
+{"name": "163 the same recording, all written: the result unchecked", "state": "written", "recording": "ledger-no-result", "view": "implementation", "expect": {"verified": 4, "real_calls": 1, "played_back": 0}, "markers": true}
+{"name": "167 an out parameter with only its type, surface", "state": "written", "recording": "ledger-report", "view": "surface", "expect": {"verified": 5}, "markers": true}
+{"name": "168 an out parameter with only its type, whose constructor is hooked", "state": "written", "recording": "ledger-report", "view": "implementation", "note": "Replay builds the Report with no arguments, its own construction, which the constructor's hook passes.", "expect": {"verified": 8, "real_calls": 3, "played_back": 0}, "markers": true}
 {"name": "14 production, all written", "kind": "production"}

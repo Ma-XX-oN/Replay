@@ -23,9 +23,14 @@ the code makes. `Values` builds them through `Imports` and `Names`, and
 - `Values.argument(form)`
 
   What the harness passes: a value, a copy, or an out or in/out container.
+
+- `Values.construct(form)`
+
+  An object of the form's `type`, built with no arguments.
 """
 
 import copy
+import inspect
 import json
 
 from replay.failures import RecordingError
@@ -81,8 +86,25 @@ class Values:
     if isinstance(form, dict) and 'set' in form:  # out or in/out: a container the function fills
       if 'value' in form:
         return self.build(form, 'value')
-      empty = self.build(form, 'expected') if 'type' in form else form.get('expected')
+      if 'type' in form:  # nothing to start from: built with no arguments, as C++ default-constructs it
+        return self.construct(form)
+      empty = form.get('expected')
       return type(empty)() if isinstance(empty, (list, dict, set)) else None
     if type_only(form):  # a value of its type, such as a callable object, built with no arguments
-      return self.build(dict(form, pargs=[]), 'value')
+      return self.construct(form)
     return self.value(form)
+
+  def construct(self, form):
+    """An object of the form's `type` built with no arguments, as C++ default-constructs one; a function, for
+    {"type": "function", ...}. A class that can't be built with no arguments is an error in the recording."""
+    if form['type'] == 'function':
+      return self.build(form, 'value')
+    cls = self.imports.class_named(form['type'])
+    try:
+      inspect.signature(cls).bind()
+    except TypeError:
+      raise RecordingError(f'{json.dumps(form)}: a {form["type"]} can\'t be built with no arguments, so it needs '
+                           '"value" or "pargs"') from None
+    except ValueError:  # a built-in type with no signature to check, such as set
+      pass
+    return cls()

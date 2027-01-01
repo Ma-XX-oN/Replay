@@ -135,6 +135,9 @@ struct Held {
 
   bool fill(const Arg& a, std::string& err) {
     if (a.value || a.typed || a.out_only) {
+      // Replay's own construction, as an argument of a top-level record: a
+      // hooked constructor, such as one of the next layer's classes, passes it.
+      Internal internal;
       if constexpr (std::is_abstract_v<T>) {
         err = "a value of an abstract type can't be made";
         return false;
@@ -148,7 +151,6 @@ struct Held {
         if constexpr (std::is_lvalue_reference_v<P> && std::is_const_v<std::remove_reference_t<P>>) {
           object = a.typed->data.get();  // a const reference to the value the name stands for: nothing copied
         } else if constexpr (keepable_v<T>) {
-          Internal internal;
           made = ::new (static_cast<void*>(storage)) T(*static_cast<const T*>(a.typed->data.get()));
         } else {
           err = "a value of type " + type_name(typeid(T)) + " can't be passed by name";

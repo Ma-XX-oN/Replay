@@ -1,0 +1,4 @@
+{"surface": {"run": ["python", "-m", "replay", "--surface"]}, "implementation": {"run": ["python", "-m", "replay", "--implementation"]}, "imports": ["from ledger import Ledger, Store", "from init_proof import setup, teardown"], "init": {"setup": "setup()", "teardown": "teardown()"}, "note": "A call whose record gives no result: unchecked when it's real, None when it's played back."}
+{"fn": "Store.__init__", "ctor": {"set": "s"}}
+{"fn": "Ledger.__init__", "pargs": [{"get": "s"}], "ctor": {"set": "l"}}
+{"obj": {"get": "l"}, "fn": "Ledger.count", "note": "neither this record nor Store.size's gives a result", "calls": [{"obj": {"get": "s"}, "fn": "Store.size"}]}

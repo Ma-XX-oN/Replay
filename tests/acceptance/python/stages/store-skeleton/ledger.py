@@ -1,5 +1,5 @@
-"""Store as a skeleton: the constructor written, the rest not yet; Entry, Ledger and the free functions
-written."""
+"""Store as a skeleton: the constructor written, the rest not yet; Entry, Report, Ledger and the free
+functions written."""
 
 import replay
 
@@ -19,6 +19,13 @@ class Entry:
 
   def __init__(self, key):
     self.key = key
+
+
+class Report:
+  """What a Ledger reports: of the Store's layer, below the Ledger."""
+
+  def __init__(self):
+    self.entries = 0
 
 
 class Store:
@@ -101,3 +108,12 @@ class Ledger:
   def summary(self):
     """The store's description."""
     return self.store.describe()
+
+  def report(self, out):
+    """Gives the Report out how many entries the store keeps, and returns that count, as out holds it."""
+    out.entries = self.store.size()
+    return out.entries
+
+  def fresh(self):
+    """A new Report's count of entries, 0."""
+    return Report().entries
