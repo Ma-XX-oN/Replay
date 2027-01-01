@@ -23,10 +23,19 @@ arm64) and, for C++, compiler (msvc, gcc, clang; mingw too for MinGW).
 
 import json
 import os
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROOF = os.path.dirname(HERE)
 REPLAY_HOME = os.path.join(os.path.dirname(os.path.dirname(PROOF)), 'cpp')  # Replay for C++
+sys.path.insert(0, os.path.join(REPLAY_HOME, 'tools'))
+import replay_project  # pylint: disable=wrong-import-position
+
+
+def calibration_dir():
+  """Where calibration keeps its facts: the project's .replay/calibration/, the project REPLAY_PROJECT_DIR or the
+  one the suite is in."""
+  return os.path.join(replay_project.project_dir(PROOF), '.replay', 'calibration')
 
 
 def load(lang):

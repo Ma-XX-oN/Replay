@@ -89,7 +89,8 @@ foreach(view surface implementation)
   # "C++ objects and constructors", Calibration). build.py has calibrate.py
   # build and run it when the facts for this toolchain aren't kept yet;
   # calibrate.py writes the header the view's runner is compiled with. The
-  # toolchain file is what its facts are kept by.
+  # toolchain file is what its facts are kept by, apart from the compiler's
+  # executable, which is only recorded: PATH chooses the compiler.
   add_executable(calibrate_${view} ${REPLAY_HOME}/calibrate/calibrate.cpp ${REPLAY_HOME}/src/replay_jump.cpp)
   target_include_directories(calibrate_${view} PRIVATE ${REPLAY_INCLUDES})
   target_compile_options(calibrate_${view} PRIVATE ${NO_OPT})
@@ -105,8 +106,9 @@ foreach(view surface implementation)
     set(frida "")
   endif()
   string(JOIN " " flags ${CMAKE_CXX_FLAGS} ${CMAKE_CXX_FLAGS_RELWITHDEBINFO} ${NO_OPT})
+  get_filename_component(executable ${CMAKE_CXX_COMPILER} NAME)
   file(WRITE ${GENERATED_DIR}/toolchain-${view}.txt
-       "compiler=${CMAKE_CXX_COMPILER_ID}\nversion=${CMAKE_CXX_COMPILER_VERSION}\npath=${CMAKE_CXX_COMPILER}\n"
+       "compiler=${CMAKE_CXX_COMPILER_ID}\nversion=${CMAKE_CXX_COMPILER_VERSION}\nexecutable=${executable}\n"
        "target=${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}\narch=${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}\n"
        "processor=${CMAKE_SYSTEM_PROCESSOR}\nflags=${flags}\nfrida=${frida}\n")
 

@@ -235,16 +235,18 @@ decision of 2026-12-29 on `teardown`:
   function taking any other unsettled class by value can't be hooked. Where
   calls within a file arrive misaligned,
   the hooks realign their stack;
-- the facts are kept in `cpp/.calibration/`, by a fingerprint of the
-  toolchain, the view and Replay's C++ sources, so each toolchain is measured
-  once; a fact that differs from the last calibration of the same compiler
-  and target is reported;
+- the facts are kept in the project's `.replay/calibration/` (here Replay's
+  own checkout), by a fingerprint of the toolchain, the view and the
+  calibration program's own sources, so each toolchain is measured once; a
+  fact that differs from the last calibration of the same compiler and
+  target is reported;
 - the implementation view's calibration ends with Replay's self-check
   (`cpp/calibrate/selfcheck/`): a recording on Replay's own probe classes, run
-  in that view with the facts just measured, which checks names with
-  operators and templates, every kind of `new`, results bound through the
-  register measured, and a played-back call taking a class with a destructor
-  by value;
+  in that view with the facts, which checks names with operators and
+  templates, every kind of `new`, results bound through the register
+  measured, and a played-back call taking a class with a destructor by
+  value; it's kept beside the facts by a hash of Replay's C++ sources, so a
+  change to the engine runs it again without measuring the facts again;
 - a fact Replay needs that doesn't hold, with no fallback, or a self-check
   that doesn't pass, makes the build an ERROR `platform_check_failed`; each
   C++ result names the calibration its view was built with;

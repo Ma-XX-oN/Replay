@@ -17,11 +17,13 @@ Writes a result to REPLAY_RESULT and exits nonzero when the build fails:
 REPLAY_PROOF_KEEP_IPA_STACK_ALIGNMENT=1 builds GCC's views without
 -fno-ipa-stack-alignment, for the proof's case of hooks that realign.
 
-Replay's C++ files are in REPLAY_HOME; frida-gum's devkit in FRIDA_DEVKIT, or
-downloaded into Replay's .devkit/ folder. With MinGW (Windows, and CXX naming
-a GCC or Clang that targets it), which can't link the devkit's MSVC-built
-library, the implementation view links a DLL of frida-gum's C functions
-instead: FRIDA_SHIM, or built once with MSVC into the same folder.
+Replay's C++ files are in REPLAY_HOME. The project whose .replay/ keeps the
+calibration and the devkit is REPLAY_PROJECT_DIR, or the one this folder is in
+(Replay's replay_project.py). frida-gum's devkit is FRIDA_DEVKIT, or
+downloaded into the project's .replay/devkit/. With MinGW (Windows, and CXX
+naming a GCC or Clang that targets it), which can't link the devkit's
+MSVC-built library, the implementation view links a DLL of frida-gum's C
+functions instead: FRIDA_SHIM, or built once with MSVC into the same folder.
 """
 
 import glob
@@ -30,14 +32,13 @@ import os
 import platform
 import subprocess
 import sys
-import tarfile
-import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, 'build')
 GENERATED = os.path.join(BUILD, 'generated')
 CONFIG = 'RelWithDebInfo'
-FRIDA_VERSION = '17.31.1'
+sys.path.insert(0, os.path.join(os.environ['REPLAY_HOME'], 'tools'))
+import replay_project  # pylint: disable=wrong-import-position
 
 
 def finish(status, reason, message):
@@ -47,25 +48,6 @@ def finish(status, reason, message):
     with open(path, 'w', encoding='utf-8') as f:
       json.dump({'status': status, 'reason': reason, 'message': message[-3000:]}, f, indent=2)
   sys.exit(3 if status == 'INCOMPLETE' else 2)
-
-
-def devkit():
-  """frida-gum's devkit for this machine: FRIDA_DEVKIT, or downloaded once."""
-  if os.environ.get('FRIDA_DEVKIT'):
-    return os.environ['FRIDA_DEVKIT']
-  system = {'Windows': 'windows', 'Linux': 'linux', 'Darwin': 'macos'}[platform.system()]
-  arch = 'arm64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x86_64'
-  name = f'{system}-{arch}'
-  target = os.path.join(os.environ['REPLAY_HOME'], '.devkit', name)
-  if not os.path.exists(os.path.join(target, 'frida-gum.h')):
-    os.makedirs(target, exist_ok=True)
-    asset = f'frida-gum-devkit-{FRIDA_VERSION}-{name}.tar.xz'
-    archive = os.path.join(target, asset)
-    urllib.request.urlretrieve(
-        f'https://github.com/frida/frida/releases/download/{FRIDA_VERSION}/{asset}', archive)
-    with tarfile.open(archive) as tar:
-      tar.extractall(target, filter='data')
-  return target
 
 
 def run(cmd):
@@ -83,49 +65,11 @@ def mingw():
   return any(t in proc.stdout for t in ('mingw', 'windows-gnu'))  # GCC: x86_64-w64-mingw32; Clang: ...-windows-gnu
 
 
-def vcvars():
-  """MSVC's environment script, found by vswhere: MinGW needs MSVC only to build frida-gum's DLL."""
-  vswhere = os.path.join(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)'), 'Microsoft Visual Studio',
-                         'Installer', 'vswhere.exe')
-  proc = subprocess.run([vswhere, '-latest', '-products', '*', '-requires',
-                         'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'],
-                        capture_output=True, text=True, check=False)
-  script = os.path.join(proc.stdout.strip(), 'VC', 'Auxiliary', 'Build', 'vcvars64.bat')
-  if proc.returncode != 0 or not proc.stdout.strip() or not os.path.exists(script):
-    raise RuntimeError('MSVC, which MinGW needs to build frida-gum\'s DLL, was not found')
-  return script
-
-
-# The Windows libraries frida-gum's GLib calls, which an MSVC build links by default.
-SYSTEM_LIBS = ('kernel32', 'user32', 'advapi32', 'shell32', 'ole32', 'oleaut32', 'uuid', 'ws2_32', 'dnsapi',
-               'iphlpapi', 'psapi', 'shlwapi', 'winmm')
-
-
-def shim(kit):
-  """A DLL of frida-gum's C functions, which a MinGW program can link: FRIDA_SHIM, or built once with MSVC from
-  the devkit and Replay's fridashim.def."""
-  if os.environ.get('FRIDA_SHIM'):
-    return os.environ['FRIDA_SHIM']
-  home = os.environ['REPLAY_HOME']
-  target = os.path.join(home, '.devkit', 'windows-x86_64-mingw-shim')
-  if all(os.path.exists(os.path.join(target, f)) for f in ('fridashim.dll', 'fridashim.lib')):
-    return target
-  os.makedirs(target, exist_ok=True)
-  script = os.path.join(target, 'build_shim.bat')
-  with open(script, 'w', encoding='utf-8') as f:
-    f.write(f'@call "{vcvars()}" >nul\n'
-            f'@link /nologo /DLL /MACHINE:X64 /OUT:"{os.path.join(target, "fridashim.dll")}" '
-            f'/DEF:"{os.path.join(home, "src", "fridashim.def")}" "{os.path.join(kit, "frida-gum.lib")}" '
-            + ' '.join(f'{name}.lib' for name in SYSTEM_LIBS) + '\n')
-  code, out = run(['cmd', '/c', script])
-  if code != 0:
-    raise RuntimeError(f'building fridashim.dll failed:\n{out}')
-  return target
-
-
 def main():
   view = sys.argv[1]
   home = os.environ['REPLAY_HOME']
+  # calibrate.py keeps its facts in the same project's .replay/.
+  project = os.environ.setdefault('REPLAY_PROJECT_DIR', replay_project.project_dir(HERE))
   os.makedirs(GENERATED, exist_ok=True)
   imports = []
   if view != 'production':
@@ -143,12 +87,12 @@ def main():
     with open(os.path.join(GENERATED, f'import_check_{k}.cpp'), 'w', encoding='utf-8') as f:
       f.write(line + '\n')
   try:
-    kit = devkit() if view == 'implementation' else ''
-    kit_shim = shim(kit) if kit and mingw() else ''
+    kit = replay_project.devkit(project) if view == 'implementation' else ''
+    kit_shim = replay_project.shim(project, kit) if kit and mingw() else ''
   except Exception as e:  # pylint: disable=broad-except
     finish('ERROR', 'no_devkit', f'could not get the frida-gum devkit: {e}')
   configure = ['cmake', '-S', HERE, '-B', BUILD, f'-DCMAKE_BUILD_TYPE={CONFIG}', f'-DREPLAY_HOME={home}',
-               f'-DGENERATED_DIR={GENERATED}', f'-DFRIDA_VERSION={FRIDA_VERSION}',
+               f'-DGENERATED_DIR={GENERATED}', f'-DFRIDA_VERSION={replay_project.FRIDA_VERSION}',
                '-DKEEP_IPA_STACK_ALIGNMENT=' + ('ON' if os.environ.get('REPLAY_PROOF_KEEP_IPA_STACK_ALIGNMENT') else 'OFF')]
   if kit_shim:
     configure.append(f'-DFRIDA_SHIM={kit_shim}')

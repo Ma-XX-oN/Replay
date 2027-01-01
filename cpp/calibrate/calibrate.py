@@ -1,20 +1,28 @@
 """Replay's calibration (REPLAY.md "C++ objects and constructors", Calibration).
 
-Usage: python calibrate.py <view> <toolchain-file> <bin-dir> <generated-dir> -- <build command...>
+Usage:
+  python calibrate.py <view> <toolchain-file> <bin-dir> <generated-dir> -- <build command...>
+  python calibrate.py prune [<source-dir>]
 
 Writes <generated-dir>/replay_calibration_<view>.h, the facts a view is
 compiled with, measured for the toolchain <toolchain-file> describes
-(KEY=VALUE lines its build writes: compiler, version, target, flags and
-frida-gum version). The facts are kept under REPLAY_HOME/.calibration/, keyed
-by a fingerprint of the toolchain, the view and Replay's C++ sources. When
-none are kept for the fingerprint, it builds the view's calibration program
-(target calibrate_<view>, which the build command, given a target's name
-last, builds into <bin-dir>), runs each of its probe groups in a process of
-its own, and, for the implementation view, runs Replay's self-check: the
-recording selfcheck/selfcheck.jsonl, on Replay's own probe classes, in that
-view (target selfcheck_implementation), with the facts just measured. It
-saves what it found, and reports any fact that differs from the last
-calibration of the same compiler and target, as after a compiler update.
+(KEY=VALUE lines its build writes: compiler, version, executable, target,
+architecture, flags and frida-gum version). The facts are kept in the
+project's .replay/calibration/ (cache.py), the project found from
+REPLAY_PROJECT_DIR or the current directory (replay_project.py), keyed by a
+fingerprint of the toolchain, the view and the calibration program's own
+sources. When none are kept for the fingerprint, it builds the view's
+calibration program (target calibrate_<view>, which the build command, given
+a target's name last, builds into <bin-dir>), runs each of its probe groups in
+a process of its own, keeps what it found, and reports any fact that differs
+from the last calibration of the same compiler and target, as after a
+compiler update.
+
+For the implementation view it then runs Replay's self-check, unless one is
+kept for these facts and Replay's sources: the recording
+selfcheck/selfcheck.jsonl, on Replay's own probe classes, in that view (target
+selfcheck_implementation), with the facts. A change to Replay's engine runs
+the self-check again without measuring the facts again.
 
 Exits 1, explaining on stderr, when a fact Replay needs doesn't hold and has
 no fallback, or the self-check doesn't pass; the view's build then reports
@@ -22,37 +30,45 @@ ERROR platform_check_failed. The jumps back to a setjmp for the
 not-implemented signal it tries are, in order, REPLAY_CALIBRATION_JUMPS
 (comma-separated), or by default `restore` (RtlRestoreContext with a
 STATUS_LONGJUMP record), then `longjmp`, on Windows, and `longjmp` elsewhere.
+
+`prune` removes from the project's store what no build can match again:
+facts measured by other calibration sources, and self-checks of another
+engine. The project is the one <source-dir> (by default the current
+directory) is in.
 """
 
 import datetime
-import glob
-import hashlib
 import json
 import os
 import subprocess
 import sys
 import tempfile
 
+import cache
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.dirname(HERE)  # Replay for C++
+sys.path.insert(0, os.path.join(HOME, 'tools'))
+import replay_project  # pylint: disable=wrong-import-position
+
+# The calibration program's own sources, from HOME: the facts it measures depend on them.
+CALIBRATION_SOURCES = ('calibrate/calibrate.cpp', 'calibrate/calibrate.py', 'calibrate/cache.py', 'include/Replay.hpp',
+                       'include/replay/replay_abi.hpp', 'include/replay/replay_jump.hpp',
+                       'include/replay/replay_gum.hpp', 'src/replay_jump.cpp')
 # Every source of Replay's C++ harness, from HOME: the self-check's result holds for the engine it ran.
-SOURCES = ('calibrate/calibrate.cpp', 'calibrate/calibrate.py', 'src/engine.cpp', 'src/intercept.cpp',
-           'include/replay/json.h', 'include/replay/replay_abi.hpp', 'include/replay/replay_detail.hpp',
-           'include/replay/replay_calibrated.hpp', 'include/replay/replay_core.hpp',
-           'include/replay/replay_literals.hpp', 'include/replay/replay_writer.hpp', 'include/replay/replay_bound.hpp',
-           'include/replay/replay_entries.hpp', 'include/replay/replay_signatures.hpp',
-           'include/replay/replay_objects.hpp', 'include/replay/replay_engine.hpp',
-           'include/replay/replay_harness_objects.hpp', 'include/replay/replay_symbol_map.hpp',
-           'include/replay/replay_fact_checks.hpp', 'include/replay/replay_hooks.hpp',
-           'tools/replay_gen/replay_gen.py', 'tools/replay_gen/cppgen/__init__.py',
-           'tools/replay_gen/cppgen/recording.py', 'tools/replay_gen/cppgen/identifiers.py',
-           'tools/replay_gen/cppgen/values.py', 'tools/replay_gen/cppgen/compare.py',
-           'tools/replay_gen/cppgen/emit.py', 'include/replay/replay_gum.hpp', 'src/replay_internal.h',
-           'src/replay_jump.cpp', 'include/replay/replay_jump.hpp', 'include/Replay.hpp', 'src/runner.cpp',
-           'src/engine_state.h', 'src/state.cpp', 'src/names.cpp', 'src/failures.cpp', 'src/matching.cpp',
-           'src/playback.cpp',
-           'src/symbols.cpp', 'calibrate/selfcheck/selfcheck.h', 'calibrate/selfcheck/selfcheck.cpp',
-           'calibrate/selfcheck/selfcheck.jsonl')
+ENGINE_SOURCES = CALIBRATION_SOURCES + (
+    'include/replay/json.h', 'include/replay/replay_detail.hpp', 'include/replay/replay_calibrated.hpp',
+    'include/replay/replay_core.hpp', 'include/replay/replay_literals.hpp', 'include/replay/replay_writer.hpp',
+    'include/replay/replay_bound.hpp', 'include/replay/replay_entries.hpp', 'include/replay/replay_signatures.hpp',
+    'include/replay/replay_objects.hpp', 'include/replay/replay_engine.hpp',
+    'include/replay/replay_harness_objects.hpp', 'include/replay/replay_symbol_map.hpp',
+    'include/replay/replay_fact_checks.hpp', 'include/replay/replay_hooks.hpp', 'src/replay_internal.h',
+    'src/engine_state.h', 'src/engine.cpp', 'src/state.cpp', 'src/names.cpp', 'src/failures.cpp', 'src/matching.cpp',
+    'src/playback.cpp', 'src/symbols.cpp', 'src/intercept.cpp', 'src/runner.cpp', 'src/fridashim.def',
+    'tools/replay_gen/replay_gen.py', 'tools/replay_gen/cppgen/__init__.py', 'tools/replay_gen/cppgen/recording.py',
+    'tools/replay_gen/cppgen/identifiers.py', 'tools/replay_gen/cppgen/values.py',
+    'tools/replay_gen/cppgen/compare.py', 'tools/replay_gen/cppgen/emit.py', 'calibrate/selfcheck/selfcheck.h',
+    'calibrate/selfcheck/selfcheck.cpp', 'calibrate/selfcheck/selfcheck.jsonl')
 EXE = '.exe' if os.name == 'nt' else ''
 KEYS = 32    # replay_abi.hpp kKeys
 SIZES = 73   # replay_abi.hpp kSizes: 1 to 72 bytes, then larger
@@ -110,16 +126,6 @@ def fake(facts):
   elif parts[0] == 'by_address' and 'by_address' in facts:
     _, key, index = parts
     facts['by_address'][(int(key), int(index))] = int(value)
-
-
-def fingerprint(view, toolchain, jumps):
-  h = hashlib.sha256()
-  h.update(json.dumps({'view': view, 'toolchain': toolchain, 'jumps': jumps, 'fake': fakes()},
-                      sort_keys=True).encode())
-  for name in SOURCES:
-    with open(os.path.join(HOME, name), 'rb') as f:
-      h.update(name.encode() + b'\0' + f.read())
-  return h.hexdigest()[:16]
 
 
 def run_group(program, args):
@@ -249,45 +255,6 @@ def merge(view, toolchain, raw, jumps):
   return facts, problems
 
 
-def flatten(facts):
-  """The facts as name -> value, for comparing two calibrations."""
-  out = {}
-  for name, value in facts.items():
-    if name in ('result', 'by_address'):
-      for k, v in value.items():
-        out[f'{name} {" ".join(str(x) for x in k)}'] = v
-    else:
-      out[name] = value
-  return out
-
-
-def stored(facts):
-  """The facts as JSON can hold them."""
-  out = dict(facts)
-  for name in ('result', 'by_address'):
-    if name in out:
-      out[name] = {' '.join(str(x) for x in k): v for k, v in out[name].items()}
-  return out
-
-
-def loaded(facts):
-  out = dict(facts)
-  for name in ('result', 'by_address'):
-    if name in out:
-      table = {}
-      for k, v in out[name].items():
-        parts = k.split(' ')
-        table[tuple(p if not p.isdigit() else int(p) for p in parts)] = v
-      out[name] = table
-  return out
-
-
-def changes(old, new):
-  """What differs between two calibrations' facts, in words."""
-  a, b = flatten(old), flatten(new)
-  return [f'{k}: {a.get(k)} -> {b.get(k)}' for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)]
-
-
 def c_string(s):
   return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
@@ -301,7 +268,7 @@ def header(view, toolchain, fp, facts):
   lines = [
       f'// Replay\'s calibration of the {view} view\'s toolchain, written by calibrate.py: do not edit.',
       f'// {describe(toolchain)}',
-      f'// Measured facts: REPLAY_HOME/.calibration/{fp}.json',
+      f'// Measured facts: the project\'s .replay/calibration/{fp}.json',
       '#pragma once',
       f'#define REPLAY_CALIBRATION_SUMMARY {c_string(json.dumps(summary))}',
       f'#define REPLAY_JUMP_RESTORE {1 if facts.get("jump") == "restore" else 0}',
@@ -376,72 +343,82 @@ def self_check_problem(result):
           + (f' (call {result["call"]})' if result.get('call') is not None else ''))
 
 
+def calibrate(store, view, toolchain, jumps, sources, fp, bin_dir, build):
+  """Measures the view's facts with its calibration program and keeps them in `store`, reporting what changed
+  since the last calibration of the same compiler and target; the entry kept, or None when the program didn't
+  build."""
+  proc = subprocess.run(build + [f'calibrate_{view}'], capture_output=True, text=True, check=False)
+  if proc.returncode != 0:
+    sys.stderr.write(f'platform_check_failed: Replay\'s calibration program did not build with this toolchain '
+                     f'({describe(toolchain)}):\n{(proc.stdout + proc.stderr)[-3000:]}\n')
+    return None
+  raw = measure(view, os.path.join(bin_dir, f'calibrate_{view}' + EXE), jumps)
+  facts, problems = merge(view, toolchain, raw, jumps)
+  fake(facts)
+  data = {'fingerprint': fp, 'view': view, 'toolchain': toolchain, 'jumps': jumps, 'fake': fakes(),
+          'sources': sources, 'measured': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
+          'facts': cache.stored(facts), 'problems': problems, 'raw': raw}
+  previous = store.previous(data)
+  if previous:
+    changed = cache.changes(cache.loaded(previous.get('facts', {})), facts)
+    data['changed_since'] = {'fingerprint': previous['fingerprint'], 'toolchain': previous.get('toolchain', {}),
+                             'facts': changed}
+    if changed:
+      sys.stderr.write(f'calibration: {len(changed)} fact(s) changed since {describe(previous.get("toolchain", {}))}'
+                       ':\n  ' + '\n  '.join(changed[:40]) + '\n')
+  store.save_facts(data)
+  return data
+
+
+def prune(argv):
+  """`prune [<source-dir>]`: removes what no build can match again from the store of the project <source-dir> is
+  in, and names each file removed."""
+  project = replay_project.project_dir(argv[0] if argv else os.getcwd())
+  directory = os.path.join(project, '.replay', 'calibration')
+  if not os.path.isdir(directory):
+    return 0
+  store = cache.Store(directory)
+  for name in store.prune(cache.sources_hash(HOME, CALIBRATION_SOURCES), cache.sources_hash(HOME, ENGINE_SOURCES)):
+    print(f'removed {os.path.join(directory, name)}')
+  return 0
+
+
 def main(argv):
+  if argv[:1] == ['prune']:
+    return prune(argv[1:])
   sep = argv.index('--')
   view, toolchain_file, bin_dir, generated = argv[:4]
   build = argv[sep + 1:]
   header_path = os.path.join(generated, f'replay_calibration_{view}.h')
   toolchain = read_toolchain(toolchain_file)
   jumps = jump_candidates()
-  fp = fingerprint(view, toolchain, jumps)
-  store = os.path.join(os.environ.get('REPLAY_HOME', HOME), '.calibration')
-  os.makedirs(store, exist_ok=True)
-  data_path = os.path.join(store, f'{fp}.json')
-  if os.path.exists(data_path):
-    with open(data_path, encoding='utf-8') as f:
-      data = json.load(f)
-  else:
-    proc = subprocess.run(build + [f'calibrate_{view}'], capture_output=True, text=True, check=False)
-    if proc.returncode != 0:
-      sys.stderr.write(f'platform_check_failed: Replay\'s calibration program did not build with this toolchain '
-                       f'({describe(toolchain)}):\n{(proc.stdout + proc.stderr)[-3000:]}\n')
-      return 1
-    raw = measure(view, os.path.join(bin_dir, f'calibrate_{view}' + EXE), jumps)
-    facts, problems = merge(view, toolchain, raw, jumps)
-    fake(facts)
-    data = {'fingerprint': fp, 'view': view, 'toolchain': toolchain, 'jumps': jumps,
-            'fake': fakes(),
-            'measured': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
-            'facts': stored(facts), 'problems': problems, 'raw': raw}
-    if view == 'implementation' and not problems:
-      with open(header_path, 'w', encoding='utf-8') as f:  # the self-check is built with it
-        f.write(header(view, toolchain, fp, facts))
-      data['selfcheck'] = self_check(bin_dir, generated, build)
-      problem = self_check_problem(data['selfcheck'])
-      if problem:
-        problems.append(problem)
-    # The last calibration of the same compiler and target: report what changed since.
-    same = []
-    for other in glob.glob(os.path.join(store, '*.json')):
-      try:
-        with open(other, encoding='utf-8') as f:
-          d = json.load(f)
-      except (OSError, ValueError):
-        continue
-      t = d.get('toolchain', {})
-      if (d.get('view') == view and d.get('jumps') == jumps and d.get('fake', '') == data['fake']
-          and d['fingerprint'] != fp and all(t.get(k) == toolchain.get(k) for k in ('compiler', 'target', 'path'))):
-        same.append((d.get('measured', ''), d))
-    if same:
-      previous = max(same, key=lambda x: x[0])[1]
-      changed = changes(loaded(previous['facts']), facts)
-      data['changed_since'] = {'fingerprint': previous['fingerprint'], 'toolchain': previous['toolchain'],
-                               'facts': changed}
-      if changed:
-        sys.stderr.write(f'calibration: {len(changed)} fact(s) changed since {describe(previous["toolchain"])}:\n  '
-                         + '\n  '.join(changed[:40]) + '\n')
-    # Written whole, then renamed into place: another build reading the store
-    # at the same time never sees a file half written.
-    partial = f'{data_path}.{os.getpid()}.partial'
-    with open(partial, 'w', encoding='utf-8') as f:
-      json.dump(data, f, indent=1)
-    os.replace(partial, data_path)
+  sources = cache.sources_hash(HOME, CALIBRATION_SOURCES)
+  fp = cache.fingerprint(view, toolchain, jumps, fakes(), sources)
+  store = cache.Store(replay_project.replay_dir(replay_project.project_dir(os.getcwd()), 'calibration'))
+  kept = os.path.join(store.directory, f'{fp}.json')
+  data = store.facts(fp) or calibrate(store, view, toolchain, jumps, sources, fp, bin_dir, build)
+  if data is None:
+    return 1
   if data['problems']:
     sys.stderr.write(f'platform_check_failed: on this toolchain ({describe(toolchain)}): '
-                     + '; '.join(data['problems']) + f' (facts in {data_path})\n')
+                     + '; '.join(data['problems']) + f' (facts in {kept})\n')
     return 1
-  with open(header_path, 'w', encoding='utf-8') as f:
-    f.write(header(view, toolchain, fp, loaded(data['facts'])))
+  with open(header_path, 'w', encoding='utf-8') as f:  # the self-check is built with it
+    f.write(header(view, toolchain, fp, cache.loaded(data['facts'])))
+  if view == 'implementation':
+    engine = cache.sources_hash(HOME, ENGINE_SOURCES)
+    record = store.selfcheck(fp, engine)
+    if record is None:
+      result = self_check(bin_dir, generated, build)
+      store.save_selfcheck(fp, engine, result)
+    else:
+      result = record['result']
+    problem = self_check_problem(result)
+    if problem:
+      os.remove(header_path)  # no view is built with facts its self-check refutes
+      sys.stderr.write(f'platform_check_failed: on this toolchain ({describe(toolchain)}): {problem} (facts in '
+                       f'{kept})\n')
+      return 1
   return 0
 
 

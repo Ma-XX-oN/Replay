@@ -30,6 +30,16 @@ file(MAKE_DIRECTORY ${OUT})
 set(CONTROLLER ${HARNESS}/controller.cmake)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${HARNESS}/cases.py ${HARNESS}/list_cases.py)
 
+# The project whose .replay/ keeps calibration's facts and frida-gum's devkit,
+# found once from this build's source directory and handed to every node, so
+# the builds in working copies outside it share them.
+execute_process(COMMAND ${Python3_EXECUTABLE} ${REPLAY_HOME}/tools/replay_project.py dir ${CMAKE_SOURCE_DIR}
+                OUTPUT_VARIABLE REPLAY_PROJECT_DIR OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+  message(FATAL_ERROR "replay_project.py could not find the project")
+endif()
+file(TO_CMAKE_PATH "${REPLAY_PROJECT_DIR}" REPLAY_PROJECT_DIR)
+
 # The toolchain's tags, which choose a case's overrides (harness/cases.py).
 if(CMAKE_HOST_WIN32)
   set(TAGS windows)
@@ -68,7 +78,8 @@ function(replay_case lang id state recording view how checks envfile)
                      COMMAND ${CMAKE_COMMAND} -DMODE=protocol -DLANG=${lang} -DSRC=${src}
                              -DSTAGES=${PROOF}/${lang}/stages -DSTATE=${state} -DRECORDING=${recording} -DVIEW=${view}
                              -DWORK=${WORK}/${id} -DOUT=${OUT}/${id} -DCHECKS=${checks} -DENVFILE=${envfile}
-                             -DREPLAY_HOME=${REPLAY_HOME} -DPYTHON_HOME=${PYTHON_HOME} -P ${CONTROLLER}
+                             -DREPLAY_HOME=${REPLAY_HOME} -DPYTHON_HOME=${PYTHON_HOME}
+                             -DREPLAY_PROJECT_DIR=${REPLAY_PROJECT_DIR} -P ${CONTROLLER}
                      DEPENDS ${depends}
                      COMMENT "Case ${id} (${lang}), through its recording's commands")
   set_property(GLOBAL APPEND PROPERTY REPLAY_OUTPUTS ${OUT}/${id}.done)
@@ -78,7 +89,7 @@ function(replay_production lang id)
   add_custom_command(OUTPUT ${OUT}/${id}.done
                      COMMAND ${CMAKE_COMMAND} -DMODE=production -DLANG=${lang} -DSRC=${PROOF}/${lang}/src
                              -DWORK=${WORK}/${id} -DOUT=${OUT}/${id} -DPYTHON=${Python3_EXECUTABLE}
-                             -DREPLAY_HOME=${REPLAY_HOME} -P ${CONTROLLER}
+                             -DREPLAY_HOME=${REPLAY_HOME} -DREPLAY_PROJECT_DIR=${REPLAY_PROJECT_DIR} -P ${CONTROLLER}
                      DEPENDS ${CONTROLLER} ${LANG_FILES_${lang}}
                      COMMENT "Case ${id} (${lang}), the production check")
   set_property(GLOBAL APPEND PROPERTY REPLAY_OUTPUTS ${OUT}/${id}.done)
@@ -102,7 +113,8 @@ endforeach()
 
 get_property(outputs GLOBAL PROPERTY REPLAY_OUTPUTS)
 add_custom_target(check
-                  COMMAND ${Python3_EXECUTABLE} ${HARNESS}/judge.py "${tags}" ${OUT} ${RUNS} ${WORK} ${REPLAY_LANGS}
+                  COMMAND ${CMAKE_COMMAND} -E env REPLAY_PROJECT_DIR=${REPLAY_PROJECT_DIR}
+                          ${Python3_EXECUTABLE} ${HARNESS}/judge.py "${tags}" ${OUT} ${RUNS} ${WORK} ${REPLAY_LANGS}
                   DEPENDS ${outputs} ${HARNESS}/judge.py
                   COMMENT "Judging every case"
                   USES_TERMINAL)

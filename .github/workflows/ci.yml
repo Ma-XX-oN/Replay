@@ -77,12 +77,15 @@ jobs:
             ${{ matrix.packages }}-cmake
             ${{ matrix.packages }}-ninja
       # Replay's unit tests, on setup-python's Python, in every job: Replay
-      # for Python's, then the C++ header generator's.
+      # for Python's, the C++ header generator's, calibration's store, and
+      # the project's .replay/ folder.
       - name: Unit tests
         shell: bash
         run: |
           PYTHONPATH=python python -m unittest discover -s tests/unit/python -t tests/unit/python
           PYTHONPATH=cpp/tools/replay_gen python -m unittest discover -s tests/unit/gen -t tests/unit/gen
+          PYTHONPATH=cpp/calibrate python -m unittest discover -s tests/unit/calibrate -t tests/unit/calibrate
+          PYTHONPATH=cpp/tools python -m unittest discover -s tests/unit/project -t tests/unit/project
       - name: Run the acceptance cases
         shell: bash
         run: |
@@ -137,10 +140,11 @@ jobs:
         if: always()
         with:
           name: replay-${{ matrix.lang }}-${{ matrix.os }}-${{ matrix.cxx || 'default' }}${{ matrix.harden && '-hardened' || '' }}${{ matrix.python && format('-py{0}', matrix.python) || '' }}
-          # The results, and each toolchain's calibration: the facts it measured.
+          # The results, and each toolchain's calibration: the facts it measured,
+          # and its self-check.
           path: |
             tests/acceptance/results-*.json
-            cpp/.calibration/*.json
-          include-hidden-files: true  # .calibration/ is a hidden folder, left out by default
+            .replay/calibration/*.json
+          include-hidden-files: true  # .replay/ is a hidden folder, left out by default
           retention-days: 7
           if-no-files-found: warn
