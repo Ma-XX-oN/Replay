@@ -69,8 +69,9 @@ function(replay_runner target generated calibration)
   endif()
 endfunction()
 
-set(RUNNER ${REPLAY_HOME}/src/runner.cpp ${REPLAY_HOME}/src/engine.cpp ${REPLAY_HOME}/src/symbols.cpp
-           ${REPLAY_HOME}/src/replay_jump.cpp)
+set(RUNNER ${REPLAY_HOME}/src/runner.cpp ${REPLAY_HOME}/src/engine.cpp ${REPLAY_HOME}/src/state.cpp
+           ${REPLAY_HOME}/src/names.cpp ${REPLAY_HOME}/src/failures.cpp ${REPLAY_HOME}/src/matching.cpp
+           ${REPLAY_HOME}/src/playback.cpp ${REPLAY_HOME}/src/symbols.cpp ${REPLAY_HOME}/src/replay_jump.cpp)
 
 foreach(view surface implementation)
   # The code under test on its own first, so that its own errors are INCOMPLETE.

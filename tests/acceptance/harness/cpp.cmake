@@ -108,7 +108,9 @@ endfunction()
 # Each view's calibration, made once by building the written code's view
 # through build.py, which calibrates it; and Replay's engine for the view,
 # compiled once, with it.
-set(ENGINE ${REPLAY_HOME}/src/engine.cpp ${REPLAY_HOME}/src/symbols.cpp ${REPLAY_HOME}/src/replay_jump.cpp)
+set(ENGINE ${REPLAY_HOME}/src/engine.cpp ${REPLAY_HOME}/src/state.cpp ${REPLAY_HOME}/src/names.cpp
+           ${REPLAY_HOME}/src/failures.cpp ${REPLAY_HOME}/src/matching.cpp ${REPLAY_HOME}/src/playback.cpp
+           ${REPLAY_HOME}/src/symbols.cpp ${REPLAY_HOME}/src/replay_jump.cpp)
 file(GLOB_RECURSE REPLAY_SOURCES ${REPLAY_HOME}/include/* ${REPLAY_HOME}/src/* ${REPLAY_HOME}/calibrate/*
      ${REPLAY_HOME}/tools/*)
 list(FILTER REPLAY_SOURCES EXCLUDE REGEX "/__pycache__/")
