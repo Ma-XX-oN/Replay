@@ -115,6 +115,7 @@ void run_record(int index) {
     }
     s.own_call = nullptr;
     pop_env();
+    restore_gum(&env);  // any hook an exception passed whose entry it couldn't drop (leave_hook)
     if (thrown && !rec.has("exception")) {
       Json a = Json::object();
       a.set("fn", e.id).set("exception", describe(thrown));

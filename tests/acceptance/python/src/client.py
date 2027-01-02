@@ -31,3 +31,8 @@ class Client:
     """Sends text through a Connection taken for this call only."""
     c = self.pool.take()
     return c.send(text)
+
+  def retry(self):
+    """Connects, once more if the pool was empty; returns '' or why the second try couldn't either."""
+    why = self.connect()
+    return self.connect() if why else why

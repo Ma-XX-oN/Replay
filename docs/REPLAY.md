@@ -1312,6 +1312,21 @@ chose for the view: `longjmp`, or on Windows `RtlRestoreContext` with a
   it with `gum_interceptor_restore`. A signal that passed other hooks on its
   way skipped their bookkeeping; without the restore, frida-gum treats later
   calls to them as recursion and stops calling the hooks.
+- An exception a hooked call throws, for real or played back, goes on to the
+  code under test, which may catch it or let it through to the record's
+  call. frida-gum traps a replaced function's return: as the call arrives,
+  it puts its own trampoline's address in place of the return address, and
+  the trampoline drops the hook's invocation entry as the hook returns. An
+  exception skips the trampoline. The entry left behind makes frida-gum take
+  the next call to the same function for the hook calling the original, and
+  pass it by; and on Linux x86-64, libgcc's unwinder reads the caller's
+  rules at the trampoline's address, which lies outside the caller, and
+  can't go past it, so the exception ends in `std::terminate` unless the
+  caller catches it (frida-gum's unwind broker translates the address only
+  where the caller is looked up and where the personality routine reads
+  it). So before an exception leaves a hook, the hook puts the return
+  address back, where the call put it on x86-64 or where the hook saved the
+  link register on arm64, and drops its entry, as the trampoline would have.
 - The jump skips the destructors of the frames it leaves, which is safe
   because a skeleton has no locals. MSVC's `longjmp` doesn't skip them:
   Microsoft documents that it "uses the same stack-unwinding semantics as
