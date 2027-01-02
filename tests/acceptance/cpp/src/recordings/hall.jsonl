@@ -1,0 +1,9 @@
+{"surface": {"build": ["python", "build.py", "surface"], "run": ["python", "run.py", "surface"]}, "implementation": {"build": ["python", "build.py", "implementation"], "run": ["python", "run.py", "implementation"]}, "imports": ["#include \"hall.h\"", "#include \"init_proof.h\""], "init": {"setup": "proof_setup()", "teardown": "proof_teardown()"}, "symbol-table": {"Hall": "Hall::Hall(int)", "seat_one": "Hall::seat_one()", "seat_row": "Hall::seat_row(int)", "close": "Hall::close()", "reopen": "Hall::reopen()"}}
+{"note": "a hall of 2 seats", "fn": "Hall", "pargs": [2], "ctor": {"set": "h"}}
+{"obj": {"get": "h"}, "fn": "seat_one", "result": 1, "calls": [{"fn": "new Seat::Seat()", "ctor": {"set": "s1"}}]}
+{"note": "a row of 3: the third Seat's constructor throws, with MSVC in its runtime's vector constructor iterator, which Replay watches; seat_row lets it through", "obj": {"get": "h"}, "fn": "seat_row", "pargs": [3], "calls": [{"fn": "new[] Seat::Seat()", "ctor": {"set": "r0"}}, {"fn": "new[] Seat::Seat()", "ctor": {"set": "r1"}}, {"fn": "new[] Seat::Seat()", "exception": "Full", "msg": "no seat left"}], "exception": "Full", "msg": "no seat left"}
+{"note": "the next row is seen", "obj": {"get": "h"}, "fn": "seat_row", "pargs": [2], "result": 0, "calls": [{"fn": "new[] Seat::Seat()", "ctor": {"set": "q0"}}, {"fn": "new[] Seat::Seat()", "ctor": {"set": "q1"}}]}
+{"obj": {"get": "h"}, "fn": "close"}
+{"note": "Seat's own operator new throws, before any Seat is made; Replay watches every operator new, and seat_one lets it through", "obj": {"get": "h"}, "fn": "seat_one", "exception": "Full", "msg": "the hall is closed"}
+{"obj": {"get": "h"}, "fn": "reopen"}
+{"note": "the next new Seat is seen", "obj": {"get": "h"}, "fn": "seat_one", "result": 1, "calls": [{"fn": "new Seat::Seat()", "ctor": {"set": "s2"}}]}

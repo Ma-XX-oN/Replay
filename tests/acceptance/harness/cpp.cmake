@@ -24,7 +24,7 @@ endif()
 
 set(CODE fixed_array.cpp stack.cpp connection.cpp ticket.cpp pool.cpp client.cpp keeper.cpp meter.cpp gauge.cpp depot.cpp borrower.cpp
          kinds.cpp recorder.cpp geo.cpp plan.cpp chooser.cpp shop.cpp shelf.cpp maker.cpp worker.cpp ledger.cpp
-         badge.cpp desk.cpp gate.cpp)
+         badge.cpp desk.cpp gate.cpp hall.cpp)
 find_package(Threads REQUIRED)  # Worker's std::thread and std::async
 
 # Each code state's code, compiled once: src/ with stages/<state>/ laid over
