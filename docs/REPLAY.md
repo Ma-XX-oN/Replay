@@ -1327,6 +1327,14 @@ chose for the view: `longjmp`, or on Windows `RtlRestoreContext` with a
   it). So before an exception leaves a hook, the hook puts the return
   address back, where the call put it on x86-64 or where the hook saved the
   link register on arm64, and drops its entry, as the trampoline would have.
+  frida-gum traps the return of a function it watches with a listener the
+  same way, so what Replay hooks to tell a `new` from a plain construction,
+  every `operator new` and, with MSVC, its runtime's vector constructor
+  iterator, which constructs a default-initialised `new[]`'s elements, is
+  replaced too, with a frame of its own to do this in when an allocation or
+  an element's constructor throws. Their parameters are integers and
+  pointers, so the replacement passes them on as it got them; one with more
+  than four, or five for an iterator, is still watched by a listener.
 - The jump skips the destructors of the frames it leaves, which is safe
   because a skeleton has no locals. MSVC's `longjmp` doesn't skip them:
   Microsoft documents that it "uses the same stack-unwinding semantics as

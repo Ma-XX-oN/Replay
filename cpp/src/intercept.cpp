@@ -4,6 +4,7 @@
 // member holds no code address when they're virtual, and constructors, which
 // have no address, by their identifier among the executable's symbols.
 
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -18,7 +19,7 @@
 
 namespace replay {
 
-#ifndef _WIN32
+#if !defined(_WIN32) || defined(__GNUC__)  // Itanium names: GCC's and Clang's, MinGW's too
 std::string identifier_of(const char* mangled);  // symbols.cpp
 #endif
 
@@ -33,6 +34,14 @@ const char* replace_text(GumReplaceReturn r) {
     case GUM_REPLACE_WRONG_TYPE: return "wrong type";
     default: return "unknown";
   }
+}
+
+/** Replaces `fn` with `replacement`, which gets `data` through its invocation; the original's trampoline goes in `original`. */
+GumReplaceReturn replace_with_data(GumInterceptor* interceptor, void* fn, void* replacement, void* data,
+                                   void** original) {
+  GumReplaceOptions options{};  // frida-gum's defaults, as for no options
+  options.replacement_data = data;
+  return gum_interceptor_replace(interceptor, fn, replacement, original, &options);
 }
 
 #ifndef _WIN32
@@ -139,21 +148,33 @@ gpointer through_stub(gpointer t) {
 #endif
 }
 
-// Every operator new is attached to: the global ones, `new`, `new[]`,
-// nothrow and aligned, and every class's own. Each allocation's pointer, size
-// and kind, and the stack pointer its operator new was entered with, are kept
-// in a ring that the listener fills without allocating, since its own
+// Every operator new is replaced: the global ones, `new`, `new[]`, nothrow
+// and aligned, and every class's own. Each allocation's pointer, size and
+// kind, and the stack pointer its operator new was entered with, are kept in
+// a ring that the replacement fills without allocating, since its own
 // allocations would reach it again. The kind comes from the call instruction
 // that made the allocation, since frida-gum hooks an operator new that is
 // only a jump (as MSVC's operator new[] can be) at the jump's target.
+//
+// Replaced, not watched by a listener: frida-gum traps the return of a
+// function whose listener has a leave callback, as it does a replaced
+// function's, and only a replacement has a frame of its own in which to undo
+// that when the allocation throws (leave_hook). An operator new's parameters,
+// the size, then an alignment, a nothrow_t& or a class's own, are integers or
+// pointers, which a replacement passes on as the words they came as; one
+// with more than four, or whose parameters can't be counted, is watched by a
+// listener instead.
 
 constexpr int kNew = 1, kNewArray = 2;
 
+/** An operator new, and frida-gum's trampoline to it once it's replaced. */
 struct NewFunction {
   void* fn;
-  int kind;  // kNew or kNewArray
+  int kind;   // kNew or kNewArray
+  int words;  // its parameters
+  void* original = nullptr;
 };
-std::vector<NewFunction> new_functions;  // filled before anything is hooked
+std::vector<NewFunction> new_functions;  // filled before anything is hooked, and kept: replacements point into it
 
 struct Allocation {
   const void* ptr;
@@ -166,12 +187,11 @@ constexpr std::size_t kAllocations = 256;
 Allocation allocations[kAllocations];
 std::size_t next_allocation = 0;
 
-struct Entered {
-  guint64 sp, size;
-  int kind;
-};
-Entered entered[64];
-int new_depth = 0;
+/** What an operator new returned: an allocation of `size` bytes, entered with `sp`. */
+void note_allocation(const void* ptr, guint64 size, guint64 sp, int kind) {
+  allocations[next_allocation % kAllocations] = {ptr, size, sp, kind, false};
+  ++next_allocation;
+}
 
 /** The kind of the operator new the call instruction ending at `ret` calls: kNew when it's no other. */
 int new_kind_of_call(gpointer ret) {
@@ -183,6 +203,74 @@ int new_kind_of_call(gpointer ret) {
   }
   return kNew;
 }
+
+/**
+ * How many parameters the function an identifier names takes: the commas
+ * outside any nesting in its parameter list, plus one; 0 for none, or for no
+ * list to count.
+ */
+int parameter_count(const std::string& id) {
+  std::size_t open = id.find('(');
+  if (open == std::string::npos) return 0;
+  int depth = 0, commas = 0;
+  bool any = false;
+  for (std::size_t i = open + 1; i < id.size(); ++i) {
+    char c = id[i];
+    if (c == '(' || c == '<') {
+      ++depth;
+    } else if (c == ')' || c == '>') {
+      if (depth == 0) {
+        std::string list = id.substr(open + 1, i - open - 1);
+        return !any || list == "void" ? 0 : commas + 1;
+      }
+      --depth;
+    } else if (c == ',' && depth == 0) {
+      ++commas;
+    }
+    if (c != ' ') any = true;
+  }
+  return 0;
+}
+
+using Word = std::uintptr_t;
+
+/** The replacement for an operator new of 1 + sizeof...(W) parameters: notes what it returns. */
+template <class... W>
+void* replaced_new(Word size, W... rest) {
+  GumInvocationContext* ic = gum_interceptor_get_current_invocation();
+  const auto* f = static_cast<const NewFunction*>(gum_invocation_context_get_replacement_data(ic));
+  const guint64 sp = sp_of(ic->cpu_context);
+  const int kind = new_kind_of_call(gum_invocation_context_get_return_address(ic));
+  const unsigned depth = enter_hook();
+  void* p = nullptr;
+  try {
+    p = reinterpret_cast<void* (*)(Word, W...)>(f->original)(size, rest...);
+  } catch (...) {
+    leave_hook(depth, REPLAY_HOOK_RETURN_SLOT());
+    throw;
+  }
+  note_allocation(p, size, sp, kind);
+  return p;
+}
+
+/** The replacement for an operator new of `words` parameters, or null for none. */
+void* new_replacement(int words) {
+  switch (words) {
+    case 1: return code_address(&replaced_new<>);
+    case 2: return code_address(&replaced_new<Word>);
+    case 3: return code_address(&replaced_new<Word, Word>);
+    case 4: return code_address(&replaced_new<Word, Word, Word>);
+    default: return nullptr;
+  }
+}
+
+// An operator new that can't be replaced: its listener.
+struct Entered {
+  guint64 sp, size;
+  int kind;
+};
+Entered entered[64];
+int new_depth = 0;
 
 void on_new_enter(GumInvocationContext* ic, gpointer) {
   if (new_depth < 64)
@@ -196,9 +284,7 @@ void on_new_leave(GumInvocationContext* ic, gpointer) {
   --new_depth;
   if (new_depth >= 64) return;
   const Entered& e = entered[new_depth];
-  allocations[next_allocation % kAllocations] = {gum_invocation_context_get_return_value(ic), e.size, e.sp, e.kind,
-                                                 false};
-  ++next_allocation;
+  note_allocation(gum_invocation_context_get_return_value(ic), e.size, e.sp, e.kind);
 }
 
 #if defined(_MSC_VER)
@@ -206,7 +292,9 @@ void on_new_leave(GumInvocationContext* ic, gpointer) {
 // runtime's vector constructor iterator, which is given the elements and the
 // constructor, and calls the constructor from a frame of its own. Each call
 // to an iterator under way is kept here: the stack pointer it was entered
-// with, as for an operator new, the elements, and the constructor.
+// with, as for an operator new, the elements, and the constructor. An
+// iterator is replaced, as an operator new is, since an element's
+// constructor can throw through it.
 struct VectorCtor {
   guint64 sp;
   const unsigned char* start;
@@ -216,23 +304,53 @@ struct VectorCtor {
 VectorCtor vector_ctors[16];
 int vector_depth = 0;
 
-void on_vector_enter(GumInvocationContext* ic, gpointer) {
-  const GumCpuContext* c = ic->cpu_context;
-  // (void* elements, size_t size, size_t count, constructor[, destructor])
-#if defined(_M_ARM64)
-  guint64 start = c->x[0], size = c->x[1], count = c->x[2], ctor = c->x[3];
-#else
-  guint64 start = c->rcx, size = c->rdx, count = c->r8, ctor = c->r9;
-#endif
+/** A vector constructor iterator, and frida-gum's trampoline to it once it's replaced. */
+struct VectorIterator {
+  void* fn;
+  int words;  // its parameters: 4, or 5 with the destructor for the elements made when a constructor throws
+  void* original = nullptr;
+};
+std::vector<VectorIterator> vector_iterators;  // filled before any is hooked, and kept: replacements point into it
+
+void enter_vector(guint64 sp, Word start, Word size, Word count, Word ctor) {
   if (vector_depth < 16)
-    vector_ctors[vector_depth] = {sp_of(c), reinterpret_cast<const unsigned char*>(start), size * count,
+    vector_ctors[vector_depth] = {sp, reinterpret_cast<const unsigned char*>(start), size * count,
                                   GSIZE_TO_POINTER(ctor)};
   ++vector_depth;
 }
 
-void on_vector_leave(GumInvocationContext*, gpointer) {
+void leave_vector() {
   if (vector_depth > 0) --vector_depth;
 }
+
+/** The replacement for a vector constructor iterator: (elements, size, count, constructor[, destructor]). */
+template <class... W>
+void replaced_vector_ctor(Word start, Word size, Word count, Word ctor, W... rest) {
+  GumInvocationContext* ic = gum_interceptor_get_current_invocation();
+  const auto* f = static_cast<const VectorIterator*>(gum_invocation_context_get_replacement_data(ic));
+  enter_vector(sp_of(ic->cpu_context), start, size, count, ctor);
+  const unsigned depth = enter_hook();
+  try {
+    reinterpret_cast<void (*)(Word, Word, Word, Word, W...)>(f->original)(start, size, count, ctor, rest...);
+  } catch (...) {
+    leave_vector();
+    leave_hook(depth, REPLAY_HOOK_RETURN_SLOT());
+    throw;
+  }
+  leave_vector();
+}
+
+// An iterator that can't be replaced: its listener.
+void on_vector_enter(GumInvocationContext* ic, gpointer) {
+  const GumCpuContext* c = ic->cpu_context;
+#if defined(_M_ARM64)
+  enter_vector(sp_of(c), c->x[0], c->x[1], c->x[2], c->x[3]);
+#else
+  enter_vector(sp_of(c), c->rcx, c->rdx, c->r8, c->r9);
+#endif
+}
+
+void on_vector_leave(GumInvocationContext*, gpointer) { leave_vector(); }
 #endif
 
 /** The kind of operator new a function's identifier names, or 0: placement new isn't an allocation. */
@@ -246,16 +364,16 @@ int new_kind_named(const std::string& id) {
 /** Every operator new in the process: global ones, the executable's own or the C++ runtime's, and every class's own. */
 std::vector<NewFunction> operator_news() {
   std::vector<NewFunction> found;
-  auto add = [&](void* a, int kind) {
+  auto add = [&](void* a, int kind, int words) {
     for (const NewFunction& f : found)
       if (f.fn == a) return;
-    found.push_back({a, kind});
+    found.push_back({a, kind, words});
   };
 #if defined(_MSC_VER)
   // The executable's functions by DbgHelp's names: the C runtime's operator
   // new among them, since the build links the runtime statically (/MT).
   for (const auto& f : module_functions())
-    if (int kind = new_kind_named(f.first)) add(f.second, kind);
+    if (int kind = new_kind_named(f.first)) add(f.second, kind, parameter_count(f.first));
 #else
   using Add = decltype(add);
   struct Search {
@@ -275,7 +393,8 @@ std::vector<NewFunction> operator_news() {
               if (i != std::string::npos && i > 0 && n.size() > i + 3 && n.compare(i, 2, "Zn") == 0 &&
                   (n[i + 2] == 'w' || n[i + 2] == 'a') && n.compare(i + 4, 2, "Pv") != 0)
                 (*static_cast<Search*>(data)->found)(GSIZE_TO_POINTER(d->address),
-                                                     n[i + 2] == 'w' ? kNew : kNewArray);
+                                                     n[i + 2] == 'w' ? kNew : kNewArray,
+                                                     parameter_count(identifier_of(n.c_str())));
               return TRUE;
             },
             data);
@@ -287,14 +406,16 @@ std::vector<NewFunction> operator_news() {
   // its COFF symbol table (symbols.cpp); the C++ runtime's are a DLL's
   // exports, found above.
   for (const auto& f : module_functions())
-    if (int kind = new_kind_named(f.first)) add(f.second, kind);
+    if (int kind = new_kind_named(f.first)) add(f.second, kind, parameter_count(f.first));
 #else
   gum_module_enumerate_symbols(  // classes' own, and global ones the executable defines itself
       gum_process_get_main_module(),
       [](const GumSymbolDetails* d, gpointer data) -> gboolean {
-        if (d->name && defined_here(d))
-          if (int kind = new_kind_named(identifier_of(d->name)))
-            (*static_cast<Search*>(data)->found)(GSIZE_TO_POINTER(d->address), kind);
+        if (d->name && defined_here(d)) {
+          std::string id = identifier_of(d->name);
+          if (int kind = new_kind_named(id))
+            (*static_cast<Search*>(data)->found)(GSIZE_TO_POINTER(d->address), kind, parameter_count(id));
+        }
         return TRUE;
       },
       &search);
@@ -358,17 +479,34 @@ std::string install_hooks(const SymbolMap& map) {
     }
   }
   if (wants_new) {
-    new_functions = operator_news();  // before attaching, so a jump at an entry is read as it was
+    new_functions = operator_news();  // before hooking, so a jump at an entry is read as it was
     if (new_functions.empty()) failures += "no operator new found to tell a new expression by; ";
-    GumInvocationListener* listener = gum_make_call_listener(on_new_enter, on_new_leave, nullptr, nullptr);
-    // Attaching twice to one function, as when one operator new is a jump to
-    // another, is refused, and does no harm.
-    for (const NewFunction& f : new_functions) gum_interceptor_attach(interceptor, f.fn, listener, nullptr);
+    // Replacing or attaching to one function twice, as when one operator new
+    // is a jump to another, is refused, and does no harm.
+    GumInvocationListener* listener = nullptr;
+    for (NewFunction& f : new_functions) {
+      void* replacement = new_replacement(f.words);
+      GumReplaceReturn r = replacement ? replace_with_data(interceptor, f.fn, replacement, &f, &f.original)
+                                       : GUM_REPLACE_WRONG_TYPE;
+      if (r == GUM_REPLACE_OK || r == GUM_REPLACE_ALREADY_REPLACED) continue;
+      if (!listener) listener = gum_make_call_listener(on_new_enter, on_new_leave, nullptr, nullptr);
+      gum_interceptor_attach(interceptor, f.fn, listener, nullptr);
+    }
 #if defined(_MSC_VER)
-    GumInvocationListener* vectors = gum_make_call_listener(on_vector_enter, on_vector_leave, nullptr, nullptr);
     for (const auto& f : module_functions())  // `eh vector constructor iterator'(...) and `vector constructor iterator'(...)
       if (f.first.find("vector constructor iterator'(") != std::string::npos)
-        gum_interceptor_attach(interceptor, f.second, vectors, nullptr);
+        vector_iterators.push_back({f.second, parameter_count(f.first)});
+    GumInvocationListener* vectors = nullptr;
+    for (VectorIterator& v : vector_iterators) {
+      void* replacement = v.words == 4   ? code_address(&replaced_vector_ctor<>)
+                          : v.words == 5 ? code_address(&replaced_vector_ctor<Word>)
+                                         : nullptr;
+      GumReplaceReturn r = replacement ? replace_with_data(interceptor, v.fn, replacement, &v, &v.original)
+                                       : GUM_REPLACE_WRONG_TYPE;
+      if (r == GUM_REPLACE_OK || r == GUM_REPLACE_ALREADY_REPLACED) continue;
+      if (!vectors) vectors = gum_make_call_listener(on_vector_enter, on_vector_leave, nullptr, nullptr);
+      gum_interceptor_attach(interceptor, v.fn, vectors, nullptr);
+    }
 #endif
   }
   gum_interceptor_end_transaction(interceptor);

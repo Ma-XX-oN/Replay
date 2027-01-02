@@ -377,8 +377,8 @@ std::vector<std::pair<std::string, void*>> module_functions() {
   return functions;  // Linux and macOS: intercept.cpp enumerates through frida-gum
 }
 
-#ifndef _WIN32
-/** Demangled and normalized, for intercept.cpp's frida-gum enumeration. */
+#ifdef REPLAY_ITANIUM_NAMES
+/** Demangled and normalized, for intercept.cpp's frida-gum enumeration, MinGW's exports among it. */
 std::string identifier_of(const char* mangled) { return normalize_signature(demangle(mangled)); }
 #endif
 

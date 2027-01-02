@@ -14,6 +14,7 @@ EXPORTS
   gum_interceptor_save
   gum_interceptor_restore
   gum_invocation_stack_translate
+  gum_invocation_context_get_replacement_data
   gum_invocation_context_get_return_address
   gum_invocation_context_get_return_value
   gum_make_call_listener
