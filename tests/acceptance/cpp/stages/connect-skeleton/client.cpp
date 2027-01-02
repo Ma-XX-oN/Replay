@@ -18,6 +18,11 @@ int Client::once(const std::string& text) {
   return c.send(text);
 }
 
+std::string Client::retry() {
+  std::string why = connect();
+  return why.empty() ? why : connect();
+}
+
 int Client::stamp() {
   ticket_ = pool_.ticket();
   return ticket_.id();

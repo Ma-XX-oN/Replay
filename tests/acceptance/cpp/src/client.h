@@ -26,6 +26,9 @@ class Client {
   /** Sends text through a Connection taken for this call only. @return The number of characters sent. */
   int once(const std::string& text);
 
+  /** Connects, once more if the pool was empty. @return "" or why the second try couldn't either. */
+  std::string retry();
+
   /** Takes the pool's next Ticket. @return Its number. */
   int stamp();
 
