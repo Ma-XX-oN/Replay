@@ -1,4 +1,4 @@
-"""Production: builds the optimised program and checks it works and contains no
+"""Production: builds the shipped program and checks it works and contains no
 Replay or frida-gum code.
 """
 

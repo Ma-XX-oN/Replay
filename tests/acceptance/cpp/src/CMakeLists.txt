@@ -21,7 +21,7 @@ set(CODE fixed_array.cpp stack.cpp connection.cpp ticket.cpp pool.cpp client.cpp
          kinds.cpp recorder.cpp geo.cpp plan.cpp chooser.cpp shop.cpp shelf.cpp maker.cpp worker.cpp ledger.cpp)
 find_package(Threads REQUIRED)  # Worker's std::thread and std::async
 
-# Production: the shipped program, optimised, with nothing from Replay.
+# Production: the shipped program, with nothing from Replay.
 add_executable(production production_main.cpp ${CODE})
 target_include_directories(production PRIVATE ${REPLAY_HOME}/include)
 target_link_libraries(production PRIVATE Threads::Threads)

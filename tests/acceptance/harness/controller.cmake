@@ -20,12 +20,15 @@
 # whatever the case's outcome, and touches OUT.done last: harness/judge.py
 # judges the outputs. LANG is cpp or python; REPLAY_HOME or PYTHON_HOME gives
 # the language's Replay; for C++, REPLAY_PROJECT_DIR the project whose .replay/
-# keeps calibration's facts and frida-gum's devkit; ENVFILE, a script setting
-# the case's own environment.
+# keeps calibration's facts and frida-gum's devkit, and CONFIG the case
+# graph's configuration, which a case's own build (build.py) uses too, so the
+# two share calibration's facts; ENVFILE, a script setting the case's own
+# environment.
 
 if(LANG STREQUAL "cpp")
   set(ENV{REPLAY_HOME} "${REPLAY_HOME}")
   set(ENV{REPLAY_PROJECT_DIR} "${REPLAY_PROJECT_DIR}")
+  set(ENV{REPLAY_PROOF_CONFIG} "${CONFIG}")
 elseif(MODE STREQUAL "production")
   unset(ENV{PYTHONPATH})  # the production check imports nothing of Replay's
 else()

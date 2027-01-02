@@ -15,13 +15,6 @@
 cmake_minimum_required(VERSION 3.21)  # file(COPY_FILE)
 project(replay_proof_cases LANGUAGES NONE)
 
-# The configuration the cases built through their own commands use (build.py),
-# unless another is given: calibration keeps its facts by the flags, so the
-# graph's and theirs are the same, measured once.
-if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
-  set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "The configuration the cases are built in" FORCE)
-endif()
-
 set(REPLAY_LANGS "cpp;python" CACHE STRING "The languages whose cases are built and run")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
@@ -89,7 +82,7 @@ function(replay_case lang id state recording view how checks envfile)
                              -DSTAGES=${PROOF}/${lang}/stages -DSTATE=${state} -DRECORDING=${recording} -DVIEW=${view}
                              -DWORK=${WORK}/${id} -DOUT=${OUT}/${id} -DCHECKS=${checks} -DENVFILE=${envfile}
                              -DREPLAY_HOME=${REPLAY_HOME} -DPYTHON_HOME=${PYTHON_HOME}
-                             -DREPLAY_PROJECT_DIR=${REPLAY_PROJECT_DIR} -P ${CONTROLLER}
+                             -DREPLAY_PROJECT_DIR=${REPLAY_PROJECT_DIR} -DCONFIG=$<CONFIG> -P ${CONTROLLER}
                      DEPENDS ${depends}
                      COMMENT "Case ${id} (${lang}), through its recording's commands")
   set_property(GLOBAL APPEND PROPERTY REPLAY_OUTPUTS ${OUT}/${id}.done)
@@ -112,7 +105,8 @@ function(replay_production lang id)
   add_custom_command(OUTPUT ${OUT}/${id}.done
                      COMMAND ${CMAKE_COMMAND} -DMODE=production -DLANG=${lang} -DSRC=${PROOF}/${lang}/src
                              -DWORK=${WORK}/${id} -DOUT=${OUT}/${id} -DPYTHON=${Python3_EXECUTABLE}
-                             -DREPLAY_HOME=${REPLAY_HOME} -DREPLAY_PROJECT_DIR=${REPLAY_PROJECT_DIR} -P ${CONTROLLER}
+                             -DREPLAY_HOME=${REPLAY_HOME} -DREPLAY_PROJECT_DIR=${REPLAY_PROJECT_DIR} -DCONFIG=$<CONFIG>
+                             -P ${CONTROLLER}
                      DEPENDS ${CONTROLLER} ${LANG_FILES_${lang}}
                      COMMENT "Case ${id} (${lang}), the production check")
   set_property(GLOBAL APPEND PROPERTY REPLAY_OUTPUTS ${OUT}/${id}.done)

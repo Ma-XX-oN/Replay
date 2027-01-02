@@ -16,10 +16,13 @@ REPLAY_RESULT and exits nonzero when a stage fails:
   value its type can't be made from.
 
 A configuration that fails, as when frida-gum's devkit can't be had, is ERROR
-configure_failed. `production` builds the optimised program alone.
+configure_failed. `production` builds the shipped program alone.
 
-Replay's C++ files are in REPLAY_HOME. The project whose .replay/ keeps the
-calibration and the devkit is REPLAY_PROJECT_DIR, or the one this folder is in.
+The build is in the case graph's configuration, REPLAY_PROOF_CONFIG, which the
+controller passes: calibration keeps its facts by the flags, so the two share
+them. Empty, it's CMake's default. Replay's C++ files are in REPLAY_HOME. The
+project whose .replay/ keeps the calibration and the devkit is
+REPLAY_PROJECT_DIR, or the one this folder is in.
 REPLAY_PROOF_KEEP_IPA_STACK_ALIGNMENT=1 builds GCC's views without
 -fno-ipa-stack-alignment, for the proof's case of hooks that realign.
 """
@@ -31,7 +34,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BUILD = os.path.join(HERE, 'build')
-CONFIG = 'RelWithDebInfo'
+CONFIG = os.environ.get('REPLAY_PROOF_CONFIG', '')  # the case graph's; empty, CMake's default
 sys.path.insert(0, os.path.join(os.environ['REPLAY_HOME'], 'tools'))
 import replay_project  # pylint: disable=wrong-import-position
 
@@ -55,17 +58,20 @@ def main():
   view = sys.argv[1]
   home = os.environ['REPLAY_HOME']
   os.environ.setdefault('REPLAY_PROJECT_DIR', replay_project.project_dir(HERE))
-  configure = ['cmake', '-S', HERE, '-B', BUILD, f'-DCMAKE_BUILD_TYPE={CONFIG}', f'-DREPLAY_HOME={home}']
+  configure = ['cmake', '-S', HERE, '-B', BUILD, f'-DREPLAY_HOME={home}']
+  config = ['--config', CONFIG] if CONFIG else []
+  if CONFIG:
+    configure.append(f'-DCMAKE_BUILD_TYPE={CONFIG}')
   if view != 'production':
     configure += [f'-DREPLAY_RECORDING={os.environ["REPLAY_RECORDING"]}', f'-DREPLAY_VIEW={view}']
   code, out = run(configure)
   if code != 0:
     finish('ERROR', 'configure_failed', out)
   if view == 'production':
-    code, out = run(['cmake', '--build', BUILD, '--config', CONFIG, '--target', 'production'])
+    code, out = run(['cmake', '--build', BUILD] + config + ['--target', 'production'])
     sys.exit(0 if code == 0 else 3)
-  sys.exit(subprocess.run([sys.executable, os.path.join(home, 'tools', 'replay_build.py'), BUILD, view, '--config',
-                           CONFIG], check=False).returncode)
+  sys.exit(subprocess.run([sys.executable, os.path.join(home, 'tools', 'replay_build.py'), BUILD, view] + config,
+                          check=False).returncode)
 
 
 if __name__ == '__main__':
