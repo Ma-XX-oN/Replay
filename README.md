@@ -46,7 +46,10 @@ a reason and where it happened (see
 ## Requirements
 
 - Python 3.11 or later, for both languages: Replay for Python, and the tools
-  Replay for C++ runs. Standard library only.
+  Replay for C++ runs. Standard library only. The commands below call it
+  `python`; where a system has only `python3`, use that, or a virtual
+  environment, which gives `python`. A recording's own commands name it as
+  the machines that run them do.
 - C++: C++17, CMake 3.21 or later, and one of GCC 9 or later, Clang,
   AppleClang, MSVC, or MinGW's GCC or Clang (which also need MSVC installed,
   to build a DLL of frida-gum's functions they can link). frida-gum's devkit,
@@ -105,6 +108,11 @@ PYTHONPATH=external/replay/python python external/replay/cpp/tools/replay_run.py
   -- python -m replay --implementation
 ```
 
+`--checks` makes the second run; give it for a recording with `check`
+calls. It prints the result and exits 0 only for a PASS. The result goes to
+`--result`, or to `REPLAY_RESULT` when a controller running the command
+names one.
+
 ## C++
 
 C++ code under test includes `<Replay.hpp>` for the signal:
@@ -131,22 +139,42 @@ replay_add_recording(recordings/stack.jsonl VIEW implementation CODE stack)
 
 `replay_add_recording(<recording> VIEW surface|implementation CODE <target>... [NAME <name>])`
 adds a test program for the recording's view, built against the project's
-own code targets, and a CTest test, named `<name>` (by default
-`replay_<recording>_<view>`), that runs it as a controller would, a second
-time without check calls included: `ctest` runs every recording.
+own code targets, and a CTest test that runs it as a controller would, a
+second time without check calls included. The program's target and the
+test are both named `<name>`, by default `replay_<file>_<view>`, where
+`<file>` is the recording's file name without its extension, as in
+`replay_stack_implementation`; a recording used in several code states, or
+twice in one view, needs a `NAME` for each. Build first, since `ctest` runs
+the tests but builds nothing:
+
+```text
+cmake -S . -B build-test -G Ninja
+cmake --build build-test
+ctest --test-dir build-test --output-on-failure
+```
+
+A test prints its result, which it also writes to
+`build-test/replay/results/<name>.json`.
 
 - **A test build of its own.** Replay adds its flags to the code targets:
   optimisation and inlining off (`-O0 -fno-inline`, `/Od /Ob0`), and with
   GCC `-fno-ipa-stack-alignment`, so every call can be hooked and matched.
+  With MSVC it also gives them the static C runtime (`/MT`), which
+  frida-gum is built against, so a library they link must use it too.
   Configure a build directory for the tests, apart from the production
   build. The code is compiled once, whatever the number of recordings.
 - **Code targets** are static, object or interface libraries: the
   implementation view links the code under test into the test program,
   never as a shared library. A project that ships a shared library builds
   the same sources as a static one in its test build.
-- **Imports.** The configuration record's `imports` are the includes the
-  generated test program needs, one statement each, such as
-  `"#include \"stack.h\""`; the code targets' include directories apply.
+- **The configuration record.** The CTest test uses its `imports`, and the
+  view's `cwd`, the folder the test runs in (the project's root by
+  default); a view's `build` and `run` are only for a controller that runs
+  the recording through its own commands (below). The `imports` are the
+  includes the generated test program needs, one statement each, such as
+  `"#include \"stack.h\""`, with the code targets' include directories. In
+  the surface view too, they must declare the functions a name is bound by
+  in `calls`, as the implementation view's need them anyway.
 - **Calibration.** The first build of a view measures what Replay's hooks
   need to know about the toolchain, such as where a class returned by value
   arrives, in a few tens of seconds. The facts are kept in the project's
@@ -155,7 +183,11 @@ time without check calls included: `ctest` runs every recording.
   deletes facts no build can use any more.
 - **frida-gum.** The implementation view hooks functions with frida-gum,
   whose devkit is downloaded into the project's `.replay/devkit/`, unless
-  `FRIDA_DEVKIT` names one.
+  the environment variable `FRIDA_DEVKIT` names one when the build is
+  configured. MinGW's build makes a DLL of its C functions there with the
+  MSVC that Visual Studio's installer (`vswhere`) finds, unless
+  `FRIDA_SHIM` names a folder that holds `fridashim.dll` and
+  `fridashim.lib` already.
 
 The project is the top of the Git work tree that holds the build's source
 directory, so with Replay a submodule, the outer repository;
@@ -168,9 +200,12 @@ program as its `run`, with the build directory already configured. On one
 line:
 
 ```json
-{"implementation": {"build": ["python", "external/replay/cpp/tools/replay_build.py", "build-test", "replay_stack_implementation"], "run": ["build-test/replay_stack_implementation"]}, "imports": ["#include \"stack.h\""]}
+{"implementation": {"build": ["python", "external/replay/cpp/tools/replay_build.py", "build-test", "replay_stack_implementation"], "run": ["./build-test/replay_stack_implementation"]}, "imports": ["#include \"stack.h\""]}
 ```
 
+The helper's second argument is the recording's `NAME`, the test program's
+target. Paths in a command are written with `/` on every system, and a
+relative program starts with `./`, without which Windows doesn't find it.
 With a multi-config generator, add `"--config", "<config>"` to `build`, and
 the configuration's folder to `run`. The helper builds the recording's
 stages in order, and when one fails writes why: the code under test or an

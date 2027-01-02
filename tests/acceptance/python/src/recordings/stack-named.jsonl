@@ -1,0 +1,8 @@
+{"surface": {"run": ["python", "-m", "replay", "--surface"]}, "implementation": {"run": ["python", "-m", "replay", "--implementation"]}, "imports": ["from stack import Stack", "from fixed_array import Array", "from init_proof import setup, teardown"], "init": {"setup": "setup()", "teardown": "teardown()"}, "note": "Names bound in calls with an expected value, which the surface view gives that value too (REPLAY.md \"Surface and implementation views\")."}
+{"fn": "Stack.__init__", "pargs": [10], "ctor": {"set": "s"}, "calls": [{"fn": "Array.__init__", "pargs": [10], "ctor": {"set": "s.a"}}]}
+{"obj": {"get": "s"}, "fn": "Stack.push", "pargs": [3], "calls": [{"obj": {"get": "s.a"}, "fn": "Array.set", "pargs": [0, 3]}]}
+{"obj": {"get": "s"}, "fn": "Stack.push", "pargs": [5], "calls": [{"obj": {"get": "s.a"}, "fn": "Array.set", "pargs": [1, 5]}]}
+{"obj": {"get": "s"}, "fn": "Stack.pop", "calls": [{"obj": {"get": "s.a"}, "fn": "Array.get", "pargs": [1], "result": {"set": "r", "expected": 5}}], "result": {"get": "r"}}
+{"obj": {"get": "s"}, "fn": "Stack.pop", "calls": [{"obj": {"get": "s.a"}, "fn": "Array.get", "pargs": [0], "result": {"set": "q", "expected": 3}}], "result": {"get": "q"}}
+{"obj": {"get": "s"}, "fn": "Stack.push", "pargs": [{"get": "r"}], "note": "r, bound two records earlier, is 5 in both views", "calls": [{"obj": {"get": "s.a"}, "fn": "Array.set", "pargs": [0, 5]}]}
+{"obj": {"get": "s"}, "fn": "Stack.pop", "calls": [{"obj": {"get": "s.a"}, "fn": "Array.get", "pargs": [0], "result": 5}], "result": 5}

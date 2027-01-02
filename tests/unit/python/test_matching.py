@@ -51,6 +51,15 @@ class MatcherTest(unittest.TestCase):
     self.assertTrue(self.matcher.matches({'get': 'n'}, 3))
     self.assertFalse(self.matcher.matches({'get': 'n'}, 3.0))
 
+  def test_a_name_holding_a_list_or_dict_is_an_equal_one(self):
+    # REPLAY.md "Names": a value is compared by equality, an object by identity.
+    self.names.bind('m', {'j': True, 'k': [1, 2]})
+    self.assertTrue(self.matcher.matches({'get': 'm'}, {'j': True, 'k': [1, 2]}))
+    self.assertFalse(self.matcher.matches({'get': 'm'}, {'j': True, 'k': [1]}))
+    self.names.bind('l', [1, 'a'])
+    self.assertTrue(self.matcher.matches({'get': 'l'}, [1, 'a']))
+    self.assertFalse(self.matcher.matches({'get': 'l'}, [1, 'a', None]))
+
   def test_copied_and_an_out_parameter_are_checked_elsewhere(self):
     self.assertTrue(self.matcher.matches({'copied': 'p'}, object()))
     self.assertTrue(self.matcher.matches({'set': 'o', 'expected': [1]}, []))

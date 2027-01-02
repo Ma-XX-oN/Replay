@@ -6,7 +6,8 @@
 // Replay's own; MinGW reads the executable's own COFF symbol table, which GNU
 // ld and lld keep and DbgHelp doesn't read, and the C++ ABI's demangler;
 // Linux and macOS use dladdr() and the demangler (the build exports the
-// executable's symbols).
+// executable's symbols). With MSVC a frame also gives its file and line, from
+// the PDB's private symbols, in a second session.
 //
 // A demangled name spells library types out, such as
 // std::__cxx11::basic_string<char, ...> for std::string, so a constructor's
@@ -148,24 +149,48 @@ const CoffFunction* coff_function_at(const void* address) {
 #endif
 
 #ifdef _WIN32
-/** Replay's own DbgHelp session on the executable, separate from frida-gum's. */
-HANDLE session() {
-  static HANDLE handle = nullptr;
-  if (handle) return handle;
-  HANDLE h = reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(0x7E1A));
-  SymSetOptions(SYMOPT_PUBLICS_ONLY | SYMOPT_FAIL_CRITICAL_ERRORS);
-  if (!SymInitialize(h, nullptr, FALSE)) return nullptr;
+/** A DbgHelp session of Replay's own, `h`, on the executable, loaded with `options` (DbgHelp's are global). */
+bool load_executable(HANDLE h, DWORD options) {
+  SymSetOptions(options);
+  if (!SymInitialize(h, nullptr, FALSE)) return false;
   HMODULE exe = GetModuleHandleW(nullptr);
   char path[MAX_PATH];
   GetModuleFileNameA(exe, path, MAX_PATH);
   auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(exe);
   auto nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(reinterpret_cast<const char*>(exe) + dos->e_lfanew);
-  if (!SymLoadModuleEx(h, nullptr, path, nullptr, reinterpret_cast<DWORD64>(exe), nt->OptionalHeader.SizeOfImage,
-                       nullptr, 0))
-    return nullptr;
+  return SymLoadModuleEx(h, nullptr, path, nullptr, reinterpret_cast<DWORD64>(exe), nt->OptionalHeader.SizeOfImage,
+                         nullptr, 0) != 0;
+}
+
+/** Replay's own DbgHelp session on the executable, separate from frida-gum's, with its public symbols: names. */
+HANDLE session() {
+  static HANDLE handle = nullptr;
+  if (handle) return handle;
+  HANDLE h = reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(0x7E1A));
+  if (!load_executable(h, SYMOPT_PUBLICS_ONLY | SYMOPT_FAIL_CRITICAL_ERRORS)) return nullptr;
   handle = h;
   return handle;
 }
+
+#ifndef REPLAY_COFF_SYMBOLS
+/**
+ * A second session, with the PDB's private symbols, for the file and line of
+ * a frame, which public symbols don't have: loaded the first time a failure
+ * needs one, with the names' options put back afterwards.
+ */
+HANDLE line_session() {
+  static HANDLE handle = nullptr;
+  static bool tried = false;
+  if (tried) return handle;
+  tried = true;
+  if (!session()) return nullptr;
+  DWORD names = SymGetOptions();
+  HANDLE h = reinterpret_cast<HANDLE>(static_cast<ULONG_PTR>(0x7E1B));
+  if (load_executable(h, SYMOPT_LOAD_LINES | SYMOPT_FAIL_CRITICAL_ERRORS)) handle = h;
+  SymSetOptions(names);
+  return handle;
+}
+#endif
 
 std::string undecorate(const char* decorated) {
   char buf[1024];
@@ -324,6 +349,19 @@ Json frame_at(void* address) {
   std::string fn = function_at(address);
   if (!fn.empty()) f.set("function", fn);
   f.set("address", hex(address));
+#if defined(_WIN32) && !defined(REPLAY_COFF_SYMBOLS)
+  // MSVC: the file and line, from the PDB, where the code is compiled with
+  // debug information.
+  if (HANDLE h = line_session()) {
+    IMAGEHLP_LINE64 line{};
+    line.SizeOfStruct = sizeof line;
+    DWORD displacement = 0;
+    if (SymGetLineFromAddr64(h, reinterpret_cast<DWORD64>(address), &displacement, &line)) {
+      f.set("file", std::string(line.FileName));
+      f.set("line", static_cast<long long>(line.LineNumber));
+    }
+  }
+#endif
   return f;
 }
 

@@ -168,6 +168,7 @@ void on_signal(void* where);
 
 // engine.cpp
 std::string run_teardown();
+void bind_recorded_names(const Json& rec, int index);
 void run_record(int index);
 void check_names(const Json& rec);
 

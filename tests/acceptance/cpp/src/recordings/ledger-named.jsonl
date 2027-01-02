@@ -1,0 +1,6 @@
+{"surface": {"build": ["python", "build.py", "surface"], "run": ["python", "run.py", "surface"]}, "implementation": {"build": ["python", "build.py", "implementation"], "run": ["python", "run.py", "implementation"]}, "imports": ["#include \"ledger.h\"", "#include \"init_proof.h\""], "init": {"setup": "proof_setup()", "teardown": "proof_teardown()"}, "symbol-table": {"Store": "Store::Store()", "Ledger": "Ledger::Ledger(Store&)", "add": "Ledger::add(const std::string&)", "key_map": "Ledger::key_map() const", "Store.put": "Store::put(const std::string&)", "Store.keys_into": "Store::keys_into(std::map<std::string, bool>&) const"}, "note": "An out parameter in calls, bound with an expected value, which the surface view gives that value too."}
+{"fn": "Store", "ctor": {"set": "s"}}
+{"fn": "Ledger", "pargs": [{"get": "s"}], "ctor": {"set": "l"}}
+{"obj": {"get": "l"}, "fn": "add", "pargs": ["j"], "calls": [{"obj": {"get": "s"}, "fn": "Store.put", "pargs": ["j"]}]}
+{"obj": {"get": "l"}, "fn": "add", "pargs": ["k"], "calls": [{"obj": {"get": "s"}, "fn": "Store.put", "pargs": ["k"]}]}
+{"obj": {"get": "l"}, "fn": "key_map", "calls": [{"obj": {"get": "s"}, "fn": "Store.keys_into", "pargs": [{"set": "m", "expected": {"j": true, "k": true}}]}], "result": {"get": "m"}}

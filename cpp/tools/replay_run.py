@@ -23,7 +23,12 @@ test names one, else to --result.
 
 - `run_once(command, recording, result_path, checks_off)`
 
-  One run: its result, checked against its exit status.
+  One run: its result, checked against its exit status; a runner that can't
+  start has none.
+
+- `native(command)`
+
+  The command with its program's path in the system's form.
 
 - `outcome(result)`, `in_words(outcome)`
 
@@ -49,6 +54,12 @@ def read_result(path):
   return result if isinstance(result, dict) and result.get('status') in STATUSES else None
 
 
+def native(command):
+  """The command, its program's path written with the system's separator: a recording's commands write paths with
+  /, and Windows won't start a relative program written so; arguments are left as they are."""
+  return [command[0].replace('/', os.sep)] + list(command[1:]) if command else command
+
+
 def run_once(command, recording, result_path, checks_off):
   """Runs the runner once, with check calls off if `checks_off`; its result, checked against its exit status."""
   env = dict(os.environ, REPLAY_RECORDING=recording, REPLAY_RESULT=result_path)
@@ -58,7 +69,10 @@ def run_once(command, recording, result_path, checks_off):
     env.pop('REPLAY_CHECKS', None)
   if os.path.exists(result_path):
     os.remove(result_path)
-  proc = subprocess.run(command, env=env, capture_output=True, text=True, check=False)
+  try:
+    proc = subprocess.run(native(command), env=env, capture_output=True, text=True, check=False)
+  except OSError as e:
+    return {'status': 'ERROR', 'reason': 'no_valid_result', 'message': f'could not start {command[0]}: {e}'}
   result = read_result(result_path)
   if result is None:
     return {'status': 'ERROR', 'reason': 'no_valid_result',

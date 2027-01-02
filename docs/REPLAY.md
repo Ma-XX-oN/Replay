@@ -193,14 +193,19 @@ A recording file contains **one test configuration record** followed by
 object on its own line. No test configuration fields belong to a call,
 including the constructor.
 
-The first record contains the two execution configurations and,
-optionally, the files the run brings in, the test's setup and a symbol
-table:
+The first record contains the execution configurations of the views it's
+run in and, optionally, the files the run brings in, the test's setup and a
+symbol table:
 
 - `surface`: how to build and run the surface view.
 - `implementation`: how to build and run the implementation view; for
   C++, the build that installs the trampolines. Both views' C++ builds have
   optimisation and inlining turned off (see [Playback](#playback)).
+- A view the recording isn't run in may be left out. A recording of the
+  base layer, an API that calls nothing below it, has no `calls`, so its
+  implementation view checks exactly what its surface view does, and it
+  needs only `surface`; run in the implementation view anyway, it ends as
+  the surface view does.
 - Each configuration has an optional `cwd`, an optional `build` and a
   required `run` command, each command an argument array such as
   `["make", "replay-surface"]`. The controller runs them directly, without
@@ -208,6 +213,15 @@ table:
   when it's given. The two views do not build or run one another. Replay
   does not decide whether compiled outputs are up to date; the configured
   build tool does.
+- Paths in a command are written with `/`, on every system. A program given
+  by a relative path starts with `./`, as in
+  `["./build/replay-surface"]`: Windows searches for a relative program
+  written without it as for a bare name, and doesn't find it. A controller
+  may also convert the program's path to the system's separators, as
+  Replay's `replay_run.py` does.
+- A command names its program as the machines that run it do: `python`
+  must be a Python 3.11 or later there, as in a virtual environment, where
+  a system has only `python3`.
 - `imports` (optional): the files the run brings in, each written as one
   include or import statement in the code under test's language: in C and
   C++, `"#include \"stack.h\""` (searched in the including file's directory
@@ -284,7 +298,10 @@ Each subsequent record describes one call the harness makes:
   the exception itself, written as a value of its type (see
   [**Values**](#values)), such as
   `{"type": "OutOfBounds", "pargs": [10], "set": "e"}`, which also binds it
-  to a name. The type must match exactly; a subclass doesn't.
+  to a name. The type must match exactly; a subclass doesn't. A real
+  exception is checked by its type and, when given, its `msg`; the value's
+  `pargs` or `value` build a played-back exception, and aren't compared with
+  a real one, so its type needs no `operator==`.
 - `msg`: the expected exception's message, compared exactly with `str(e)`
   in Python, `e.message` in JavaScript and `e.what()` in C++. A played-back
   exception carries it.
@@ -299,8 +316,9 @@ Each subsequent record describes one call the harness makes:
   `{"obj": {"get": "s"}, "fn": "Stack::size() const", "result": 1}` after a
   `push`. They follow the rules of a returned object's `check` (see
   [**Returned objects**](#returned-objects)): they aren't counted or
-  matched against `calls`, one is skipped while its function raises the
-  not-implemented signal, and the controller runs the recording again
+  matched against `calls`, one is skipped when the not-implemented signal
+  comes out of it, whether its own function raises it or a function that
+  one calls does, and the controller runs the recording again
   without them. Unlike a top-level record, a check asks only for the answer,
   so the recording doesn't list the calls the checked function makes into
   other APIs, and doesn't fix how it works.
@@ -805,13 +823,25 @@ The result contains:
   each call in `calls` and each result written as a call is one too.
 - `expected_interactions`: total interaction count, counted the same way,
   excluding the configuration record.
+- `played_back`, `real_calls`, `confirmed`, `checks_run` and
+  `checks_skipped`: how many calls were played back and made for real, how
+  many declared copies and moves were confirmed, and how many check calls
+  ran and were skipped.
+
+  Every result the runner writes has these counts, an ERROR it finds during
+  the run too. A result a build helper writes, before anything ran, has
+  none.
 - `reason` and `message`: machine-readable failure category and
   explanatory text for non-PASS outcomes.
 - `interaction`: 1-based number of the top-level record the failure
-  belongs to, when it belongs to one.
+  belongs to, when it belongs to one, an ERROR found while that record runs
+  too.
 - `call`: when the failure is in a call below that record, the 1-based
   index of the call in the record's `calls`, or `"result"` for the call in
-  its `result`. Absent when the top-level call itself failed.
+  its `result`. Absent when the top-level call itself failed. A call the
+  recording doesn't expect, made after the last one it does, has the index
+  the next entry would have: one more than the number of entries, the
+  result written as a call among them.
 - `check`: when the failure is in a call of a result's `check` (see
   [Returned objects](#returned-objects)), that call's 1-based index in the
   list. `interaction` and `call` then give the call whose result it was.
@@ -839,7 +869,9 @@ shows it, the full identifier of the function that raised it in
 API's own unfinished code. A function the recording names is given as the
 recording names it; any other, as the compiler spells it, such as
 `unsigned int` for the recording's `unsigned`, or with MSVC
-`unsigned __int64` for `unsigned long long`.
+`unsigned __int64` for `unsigned long long`. In the surface view, which
+reads no `calls`, a function the recording names only in `calls` counts as
+one it doesn't name.
 
 `reason` is one of these:
 

@@ -88,7 +88,7 @@ def main(argv):
   try:
     engine.run()
   except replay_engine.RecordingError as e:  # an ERROR: no teardown (REPLAY.md, `init`)
-    return write({'status': 'ERROR', 'reason': 'invalid_recording', 'message': str(e)})
+    return write(engine.error('invalid_recording', str(e)))
   if init.get('teardown') and engine.failure is None:  # nor after a FAIL: only after a PASS
     try:
       eval(init['teardown'], namespace)  # pylint: disable=eval-used

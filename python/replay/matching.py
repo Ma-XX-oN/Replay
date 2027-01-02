@@ -64,9 +64,11 @@ class Matcher:
   def matches(self, form, actual):
     """Whether an actual argument matches its recorded form."""
     if isinstance(form, dict) and 'get' in form:
+      # REPLAY.md "Names": a value is compared by equality, an object by identity.
       want = self.names.get(form['get'])
-      return want is actual if not isinstance(want, (int, float, str, bool, type(None))) \
-          else same_value(want, actual)
+      if want is actual:
+        return True
+      return isinstance(want, (int, float, str, bool, type(None), list, dict)) and same_value(want, actual)
     if isinstance(form, dict) and 'copied' in form:  # checked by check_copies, as copy_mismatch
       return True
     if isinstance(form, dict) and 'set' in form:  # out or in/out: only what goes in is checked here

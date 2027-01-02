@@ -77,6 +77,17 @@ class ControlTest(Tmp):
     self.runner('{"status": "GREAT"}', 0)
     self.assertEqual(self.control()['reason'], 'no_valid_result')
 
+  def test_a_runner_that_cant_start_is_no_result(self):
+    result = replay_run.control([os.path.join(self.dir, 'no', 'such', 'runner')], '/p/s.jsonl', self.result, False)
+    self.assertEqual((result['status'], result['reason']), ('ERROR', 'no_valid_result'))
+    self.assertIn('could not start', result['message'])
+
+  def test_a_program_path_written_with_slashes_is_native(self):
+    # A recording's commands write paths with /, which Windows won't start a
+    # relative program by; its arguments are left as they are.
+    self.assertEqual(replay_run.native(['build/bin/runner', 'a/b']), [os.path.join('build', 'bin', 'runner'), 'a/b'])
+    self.assertEqual(replay_run.native(['python', '-m', 'replay']), ['python', '-m', 'replay'])
+
   def test_a_pass_with_a_nonzero_exit_is_inconsistent(self):
     self.runner({'status': 'PASS'}, 1)
     self.assertEqual(self.control()['reason'], 'inconsistent_result')

@@ -198,8 +198,10 @@ bool compare_failed(int index) {
 }
 
 [[noreturn]] void fail_error(const std::string& reason, const std::string& message) {
-  Json r = Json::object();
-  r.set("status", "ERROR").set("reason", reason).set("message", message);
+  State& s = st();
+  Json r = counts("ERROR");  // how far the run got
+  r.set("reason", reason).set("message", message);
+  if (s.top >= 0) r.set("interaction", s.top + 1);  // the record it belongs to
   write(r);
   std::fflush(nullptr);
   std::_Exit(2);

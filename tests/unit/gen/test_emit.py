@@ -144,6 +144,24 @@ class GenerateTest(unittest.TestCase):
     self.assertNotIn('Array::set', surface)
     self.assertIn('("r1c0.a1", nullptr, +[](const void* a)', header)  # checked, not made: the code passes it
 
+  def test_the_surface_view_makes_the_names_calls_bind_with_a_value(self):
+    # REPLAY.md: the surface view ignores calls, except that a name bound there
+    # with an expected value has that value, as a result or an out parameter.
+    lines = [{}, {'fn': 'Stack::Stack(int)', 'pargs': [3], 'ctor': {'set': 's'}},
+             {'fn': 'Stack::pop()', 'obj': {'get': 's'}, 'result': {'get': 'r'},
+              'calls': [{'fn': 'Array::get(int) const', 'obj': {'get': 's.a'}, 'pargs': [1],
+                         'result': {'set': 'r', 'expected': 5}},
+                        {'fn': 'Array::fill(std::vector<int>&)', 'obj': {'get': 's.a'},
+                         'pargs': [{'set': 'v', 'expected': [1, 2]}]},
+                        {'fn': 'Array::set(int, int)', 'obj': {'get': 's.a'}, 'pargs': [1, 0]}]}]
+    surface = self.generate(lines, 'surface')
+    r = 'replay::RetT<replay::csig<int>::of(&Array::get)>'  # csig: a const member function
+    self.assertIn(f'replay::value<{r}>("r1c0.res", nullptr, nullptr, nullptr, +[]() -> '
+                  'std::shared_ptr<const replay::TypedValue>', surface)  # recorded, for its name alone
+    self.assertIn('("r1c1.o0", nullptr, nullptr, nullptr, +[]()', surface)
+    self.assertNotIn('"r1c2.', surface)   # nothing else of calls
+    self.assertNotIn('Array::get', surface.split('replay::make_map(')[1].split('{')[1])  # no entry for it
+
   def test_a_check_with_no_result_is_unchecked(self):
     lines = [{}, {'fn': 'Pool::Pool(int)', 'pargs': [0], 'ctor': {'set': 'p'}},
              {'fn': 'Pool::current()', 'obj': {'get': 'p'}, 'check': [{'obj': {'get': 'p'}, 'fn': 'Pool::take()'}],

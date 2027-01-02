@@ -38,7 +38,7 @@ using Plain = std::remove_cv_t<std::remove_reference_t<T>>;
 
 /** A type's name as the source writes it (failures.cpp). */
 std::string type_name(const std::type_info& type);
-/** Writes an ERROR result with `reason` and `message`, and ends the process (failures.cpp). */
+/** Writes an ERROR result with `reason`, `message`, the counts and the running record, and ends the process (failures.cpp). */
 [[noreturn]] void fail_error(const std::string& reason, const std::string& message);
 
 /** Notes that call `index` (1-based) of a `compare` list failed, for the report; returns false (failures.cpp). */
