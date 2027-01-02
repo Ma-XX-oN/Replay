@@ -18,7 +18,9 @@
 - [Behavioural boundaries](#behavioural-boundaries)
 - [Open questions](#open-questions)
 
-Status: design specification, not an implemented engine. Unresolved
+Status: implemented for Python and C++; JavaScript, and recording a
+contract from a run, are not yet. The [README](../README.md) says how a
+project uses Replay and lists the toolchains it's tested with. Unresolved
 requirements appear under Open questions.
 
 Scope: Replay owns API interaction recording, playback and
@@ -896,19 +898,22 @@ process exits zero. The controller validates the result and exit status.
 
 ## Python interface and unimplemented functions
 
-The Python interface includes:
+The Python interface is:
 
-- `Replay(...)`: runs the whole test, as `python -m replay --surface` or
-  `--implementation`: installs the import hook, runs the recording's
-  `imports` in its namespace, evaluates `setup` there, runs the recording
-  from `REPLAY_RECORDING`, evaluates `teardown` if the run passed, and
-  writes `REPLAY_RESULT`. `result()` returns the exit status. Python needs no
-  generated map: it looks the recording's names up in that namespace.
-- `load(file_or_jsonl)`: loads and validates a recording.
-- `receive(fn, obj_or_free, name, *args, **kwargs)`: receives calls
-  from the interception wrapper the harness installs.
-- `record()`: captures calls; deferred, along with generating contracts
-  from a run.
+- `python -m replay --surface` or `--implementation`: the runner, the same
+  for every test. It reads the recording from `REPLAY_RECORDING`, installs
+  the import hook in the implementation view, runs the recording's
+  `imports` in a namespace of its own, from the working directory (the
+  repository root), evaluates `setup` there, runs the recording, evaluates
+  `teardown` if the run passed, and writes `REPLAY_RESULT`. It exits 0 for
+  PASS, 1 FAIL, 2 ERROR and 3 INCOMPLETE. Python needs no generated map: it
+  looks the recording's names up in that namespace. It needs Python 3.11 or
+  later.
+- `replay.NotImplemented`: the not-implemented signal, below; the only part
+  of Replay the code under test imports.
+
+Recording calls from a run, and generating a contract from them, is
+deferred.
 
 A function not yet written raises the not-implemented signal: Replay's own
 `NotImplemented` exception in Python and JavaScript, and in C++ a call to
@@ -920,9 +925,10 @@ tell the two apart. Constructors and destructors never raise it, nor does
 a custom deleter or the function that makes objects for it (see
 [Playback](#playback)). At the surface the signal means the function is
 unimplemented: FAIL; directly below it, Replay plays the call back.
-`Replay.VerificationError` means observed behaviour contradicts a recorded
-expectation: FAIL. A call to a function not yet written with no recorded
-answer is FAIL too: unimplemented at the surface, unexpected below it.
+Observed behaviour that contradicts a recorded expectation is FAIL, with the
+reason and where (see [Result protocol](#result-protocol)). A call to a
+function not yet written with no recorded answer is FAIL too:
+unimplemented at the surface, unexpected below it.
 
 The harness's calls are the top-level records. A call into an API named
 in a record's `calls` or `result` must match the next entry when the code
