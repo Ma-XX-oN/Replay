@@ -10,23 +10,25 @@
 #   without a shell, from the view's `cwd`, with REPLAY_RECORDING and
 #   REPLAY_RESULT set, the result file deleted before each.
 # MODE=production: runs production_check.py in a working copy of SRC.
-# MODE=calibrate: builds the written code's VIEW in a working copy through
-#   build.py, which calibrates the view's toolchain, and copies the calibration
-#   header it wrote to HEADER; fails the build if it can't.
+# MODE=ctest: runs, with CTEST, the CTest test named TEST in the build BUILD,
+#   the one Replay's CMake module added for that case.
 #
-# Every mode but calibrate writes what the last command did beside OUT:
+# Every mode writes what the last command did beside OUT:
 # OUT.result.json (Replay's result, if any), OUT.step (build or run), OUT.exit,
 # OUT.stdout and OUT.stderr; with CHECKS, after a run, the same again without
 # the check calls (REPLAY_CHECKS=0) as OUT.nochecks.*. It always ends well,
 # whatever the case's outcome, and touches OUT.done last: harness/judge.py
 # judges the outputs. LANG is cpp or python; REPLAY_HOME or PYTHON_HOME gives
 # the language's Replay; for C++, REPLAY_PROJECT_DIR the project whose .replay/
-# keeps calibration's facts and frida-gum's devkit; ENVFILE, a script setting
-# the case's own environment.
+# keeps calibration's facts and frida-gum's devkit, and CONFIG the case
+# graph's configuration, which a case's own build (build.py) uses too, so the
+# two share calibration's facts; ENVFILE, a script setting the case's own
+# environment.
 
 if(LANG STREQUAL "cpp")
   set(ENV{REPLAY_HOME} "${REPLAY_HOME}")
   set(ENV{REPLAY_PROJECT_DIR} "${REPLAY_PROJECT_DIR}")
+  set(ENV{REPLAY_PROOF_CONFIG} "${CONFIG}")
 elseif(MODE STREQUAL "production")
   unset(ENV{PYTHONPATH})  # the production check imports nothing of Replay's
 else()
@@ -123,23 +125,8 @@ elseif(MODE STREQUAL "production")
   working_copy(written)
   run_step(run "${OUT}" "${WORK}" "${PYTHON}" production_check.py)
 
-elseif(MODE STREQUAL "calibrate")
-  working_copy(written)
-  set(ENV{REPLAY_RECORDING} "${WORK}/recordings/stack.jsonl")
-  set(ENV{REPLAY_RESULT} "${WORK}/build-result.json")
-  execute_process(COMMAND "${PYTHON}" build.py ${VIEW} WORKING_DIRECTORY "${WORK}" RESULT_VARIABLE rc
-                  OUTPUT_VARIABLE out ERROR_VARIABLE out)
-  set(header "${WORK}/build/generated/replay_calibration_${VIEW}.h")
-  if(NOT rc STREQUAL "0" OR NOT EXISTS "${header}")
-    string(LENGTH "${out}" n)
-    if(n GREATER 4000)
-      math(EXPR from "${n} - 4000")
-      string(SUBSTRING "${out}" ${from} -1 out)
-    endif()
-    message(FATAL_ERROR "calibrating the ${VIEW} view failed (exit ${rc}):\n${out}")
-  endif()
-  file(COPY_FILE "${header}" "${HEADER}")
-  return()
+elseif(MODE STREQUAL "ctest")
+  run_step(run "${OUT}" "${BUILD}" "${CTEST}" --test-dir "${BUILD}" -R "^${TEST}$" -V)  # the test's output too
 
 else()
   message(FATAL_ERROR "controller.cmake: no MODE ${MODE}")

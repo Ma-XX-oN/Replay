@@ -9,9 +9,11 @@ from unittest import mock
 import cache
 import calibrate
 
-# Replay for C++'s files no calibration or self-check depends on: this tool
-# finds the project and gets the devkit, the key holds the devkit's version.
-NOT_HASHED = {'tools/replay_project.py'}
+# Replay for C++'s files no calibration or self-check depends on: one finds the
+# project and gets the devkit, whose version the key holds; the others build
+# and run a project's recordings, and the toolchain their build gives is in
+# the key.
+NOT_HASHED = {'tools/replay_project.py', 'tools/replay_build.py', 'tools/replay_run.py', 'cmake/Replay.cmake'}
 
 
 class SourcesTest(unittest.TestCase):
@@ -20,7 +22,7 @@ class SourcesTest(unittest.TestCase):
     # A file left out would let a self-check's pass stand for an engine it
     # didn't run, as a file added to the engine and not to the list would.
     found = set()
-    for top in ('include', 'src', 'calibrate', 'tools'):
+    for top in ('include', 'src', 'calibrate', 'tools', 'cmake'):
       for folder, dirs, files in os.walk(os.path.join(calibrate.HOME, top)):
         dirs[:] = [d for d in dirs if d != '__pycache__']
         for name in files:

@@ -172,5 +172,23 @@ class ShimTest(Tmp):
       self.assertTrue(same(replay_project.shim(project, 'kit'), kept))
 
 
+class MainTest(Tmp):
+
+  def test_the_pinned_version(self):
+    with mock.patch('builtins.print') as printed:
+      self.assertEqual(replay_project.main(['version']), 0)
+    printed.assert_called_once_with(replay_project.FRIDA_VERSION)
+
+  def test_the_project_of_a_source_directory(self):
+    source = self.folder('loose')
+    with mock.patch('builtins.print') as printed:
+      self.assertEqual(replay_project.main(['dir', source]), 0)
+    self.assertTrue(same(printed.call_args.args[0], source))
+
+  def test_anything_else_is_a_usage_error(self):
+    with mock.patch('sys.stderr'):
+      self.assertEqual(replay_project.main(['nonsense']), 2)
+
+
 if __name__ == '__main__':
   unittest.main()

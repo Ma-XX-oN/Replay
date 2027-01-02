@@ -13,8 +13,11 @@ Each line of a cases file is one JSON object:
   each {"when": "<tags>", "expect": {...}, "env": {...}}, applied in order
   where every tag in `when` is the toolchain's, a null removing a field;
 - a case of another kind: {"kind": "production"} (the code built for
-  production, with nothing of Replay's), or {"kind": "facts", "of": <case>}
-  (C++: the facts calibration measured for that case's view);
+  production, with nothing of Replay's), {"kind": "facts", "of": <case>}
+  (C++: the facts calibration measured for that case's view), or
+  {"kind": "ctest", "of": <case>} (C++: the CTest test Replay's CMake module
+  adds for that case, a graph's; its `expect` says whether it `passed`, and
+  what its `output` contains);
 - {"section": text}: a heading for the cases after it.
 
 A toolchain's tags: its system (windows, linux, macos), architecture (x64,

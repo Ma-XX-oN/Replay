@@ -344,10 +344,11 @@ CI (a `windows-latest` job each) and locally. Put `C:\msys64\mingw64\bin`
   enumerators, such as an aligned `new`'s `std::align_val_t`.
 - A MinGW program can't link frida-gum's devkit, which is built with MSVC,
   but it can call frida-gum's C functions in a DLL built from the devkit
-  with MSVC: `build.py` builds `fridashim.dll` once, with the exports
+  with MSVC: Replay (`cpp/tools/replay_project.py`) builds `fridashim.dll`
+  once into the project's `.replay/devkit/`, with the exports
   `cpp/src/fridashim.def` lists, using the MSVC that `vswhere` finds,
-  and CMake links the implementation view to it (`FRIDA_SHIM` names a DLL
-  built elsewhere).
+  and Replay's CMake module links the implementation view to it
+  (`FRIDA_SHIM` names a DLL built elsewhere).
 - MinGW's ABI, measured with both compilers: a class comes back through a
   hidden pointer unless it's trivial for calls and of 1, 2, 4 or 8 bytes,
   from a member function too, and that pointer comes in `rcx`, before
@@ -531,6 +532,8 @@ under test (`<lang>/src/`) with `<lang>/stages/<state>/` laid over it.
 | 166 | written | ledger-no-default | implementation | C++ only: PASS: the same recording with the call real, its result unchecked |
 | 167 | written | ledger-report | surface | PASS: an out parameter with only its type, built with no arguments |
 | 168 | written | ledger-report | implementation | PASS: the same, its class's constructor hooked: Replay's own construction passes the hook |
+| 169 | | | | C++ only: the CTest test Replay's CMake module adds for case 11b passes, its runner's PASS printed |
+| 170 | | | | C++ only: the CTest test for case 74 fails, printing `FAIL result_mismatch` and the result |
 
 ## Running the cases
 
@@ -553,16 +556,21 @@ as expected.
 - The cases are data: `harness/cases-<lang>.jsonl`, one case a line, its
   expected result fields (`status` PASS unless given), and overrides for the
   few that differ by toolchain (`harness/cases.py` describes the format).
-- C++, built by the graph (`harness/cpp.cmake`): each code state's code is
-  compiled once, and Replay's engine and the toolchain's calibration once per
-  view; each case compiles only its runner, with the header generated from
-  its recording, links, and runs.
+- C++, built by the graph (`harness/cpp.cmake`) on Replay's CMake module
+  (`cpp/cmake/Replay.cmake`): each code state's code is an object library,
+  compiled once, and the module builds Replay's engine and the toolchain's
+  calibration once per view; each case is a `replay_add_recording`, whose
+  runner compiles only itself, with the header generated from its recording,
+  links, and runs.
 - Run through its recording's own `build` and `run` commands, in a working
   copy of its own, as REPLAY.md's controller protocol says: every Python case,
-  and the 22 C++ cases whose build is what they test (a build that fails, a
-  recording the generator rejects, calibration's own switches).
+  and the C++ cases whose build is what they test (a build that fails, a
+  recording the generator rejects, calibration's own switches). A C++ case's
+  `build` is `build.py`, which configures `cpp/src/CMakeLists.txt`, a project
+  on the same module, and has Replay's `replay_build.py` build the view's
+  stages in order.
 - `harness/controller.cmake` runs a node (a case's executable, a recording's
-  commands, the production check, a calibration) and writes what it did
+  commands, the production check) and writes what it did
   beside the node's output; it always ends well, and `harness/judge.py`
   judges the outputs: the result against the command's exit status, as the
   controller protocol says, the run without check calls, the expected fields
