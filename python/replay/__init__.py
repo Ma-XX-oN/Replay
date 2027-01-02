@@ -1,4 +1,4 @@
-"""Replay for Python, as the proof builds it (REPLAY.md).
+"""Replay for Python (REPLAY.md).
 
 Code under test imports this package only for the not-implemented signal,
 which a function not yet written raises:

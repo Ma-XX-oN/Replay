@@ -206,5 +206,5 @@ def check_forms(rec, number):
         except RecordingError as e:
           raise RecordingError(f'recording line {number}: {e}') from None
       if isinstance(cmp['result'], dict) and any(k in cmp['result'] for k in FORM_KEYS):
-        raise RecordingError(f'recording line {number}: compare {json.dumps(cmp)}: the proof handles a '
+        raise RecordingError(f'recording line {number}: compare {json.dumps(cmp)}: Replay handles a '
                              'value, or a compare of its own, as its result')

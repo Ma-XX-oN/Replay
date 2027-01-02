@@ -33,6 +33,9 @@
 # through replay_nested.py only then.
 
 include_guard(GLOBAL)
+if(CMAKE_VERSION VERSION_LESS 3.21)
+  message(FATAL_ERROR "Replay needs CMake 3.21 or later; this is ${CMAKE_VERSION}")
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/replay_common.cmake)
 
 if(NOT TARGET replay_signal)
