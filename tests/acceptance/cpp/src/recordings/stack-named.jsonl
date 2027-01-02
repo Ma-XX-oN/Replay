@@ -1,0 +1,8 @@
+{"surface": {"build": ["python", "build.py", "surface"], "run": ["python", "run.py", "surface"]}, "implementation": {"build": ["python", "build.py", "implementation"], "run": ["python", "run.py", "implementation"]}, "imports": ["#include \"stack.h\"", "#include \"init_proof.h\""], "init": {"setup": "proof_setup()", "teardown": "proof_teardown()"}, "symbol-table": {"Stack": "Stack::Stack(int)", "push": "Stack::push(int)", "pop": "Stack::pop()", "Array": "Array::Array(int)", "set": "Array::set(int, int)", "get": "Array::get(int) const"}, "note": "Names bound in calls with an expected value, which the surface view gives that value too (REPLAY.md \"Surface and implementation views\")."}
+{"fn": "Stack", "pargs": [10], "ctor": {"set": "s"}, "calls": [{"fn": "Array", "pargs": [10], "ctor": {"set": "s.a_"}}]}
+{"obj": {"get": "s"}, "fn": "push", "pargs": [3], "calls": [{"obj": {"get": "s.a_"}, "fn": "set", "pargs": [0, 3]}]}
+{"obj": {"get": "s"}, "fn": "push", "pargs": [5], "calls": [{"obj": {"get": "s.a_"}, "fn": "set", "pargs": [1, 5]}]}
+{"obj": {"get": "s"}, "fn": "pop", "calls": [{"obj": {"get": "s.a_"}, "fn": "get", "pargs": [1], "result": {"set": "r", "expected": 5}}], "result": {"get": "r"}}
+{"obj": {"get": "s"}, "fn": "pop", "calls": [{"obj": {"get": "s.a_"}, "fn": "get", "pargs": [0], "result": {"set": "q", "expected": 3}}], "result": {"get": "q"}}
+{"obj": {"get": "s"}, "fn": "push", "pargs": [{"get": "r"}], "note": "r, bound two records earlier, is 5 in both views", "calls": [{"obj": {"get": "s.a_"}, "fn": "set", "pargs": [0, 5]}]}
+{"obj": {"get": "s"}, "fn": "pop", "calls": [{"obj": {"get": "s.a_"}, "fn": "get", "pargs": [0], "result": 5}], "result": 5}

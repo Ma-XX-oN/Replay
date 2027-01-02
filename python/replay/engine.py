@@ -198,6 +198,11 @@ class Engine:
     """The run's result, as the result protocol writes it."""
     return self.tally.result(self.failure, self.expected_interactions())
 
+  def error(self, reason, message):
+    """An ERROR the run found, as the result protocol writes it: with the counts so far and the record running."""
+    return self.tally.error(reason, message, self.expected_interactions(),
+                            None if self.top is None else self.top + 1)
+
   # -- checks of a call -----------------------------------------------------------
 
   def check_copies(self, rec, args, call, actual):
@@ -373,6 +378,14 @@ class Engine:
 
   # -- top-level records ----------------------------------------------------------
 
+  def bind_recorded_names(self, rec):
+    """The surface view's names from a record's `calls`, which it otherwise ignores: each bound with an `expected`
+    value, by a call's result or an out parameter, has that value (REPLAY.md "Surface and implementation views")."""
+    for call in rec.get('calls', []):
+      for form in [call.get('result', MISSING)] + list(call.get('pargs', [])) + list(call.get('nargs', {}).values()):
+        if isinstance(form, dict) and 'set' in form and 'expected' in form:
+          self.names.assign(form['set'], self.values.build(form, 'expected'))
+
   def run_record(self, index, rec):
     """Make one top-level call and check it."""
     self.top = index
@@ -423,6 +436,8 @@ class Engine:
       self.own = None
     if self.failure is not None:
       raise Stop()  # recorded on a thread the call started and waited for
+    if not self.implementation():
+      self.bind_recorded_names(rec)
     if self.cursor < len(self.expected):
       missing = self.expected[self.cursor]
       label = 'result' if self.cursor == self.result_call else self.cursor + 1

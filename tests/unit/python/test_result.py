@@ -28,6 +28,17 @@ class TallyTest(unittest.TestCase):
     self.assertEqual(result['stack'], [])
     self.assertEqual(result['expected_interactions'], 2)
 
+  def test_an_error_mid_run_gives_its_record_and_the_counts(self):
+    tally = Tally()
+    tally.verified = 8
+    result = tally.error('invalid_recording', 'n is used before it is bound', 10, interaction=9)
+    self.assertEqual((result['status'], result['reason'], result['message']),
+                     ('ERROR', 'invalid_recording', 'n is used before it is bound'))
+    self.assertEqual((result['interaction'], result['verified'], result['expected_interactions']), (9, 8, 10))
+
+  def test_an_error_before_any_record_gives_none(self):
+    self.assertNotIn('interaction', Tally().error('invalid_recording', 'x', 3))
+
 
 if __name__ == '__main__':
   unittest.main()

@@ -1,0 +1,6 @@
+{"surface": {"run": ["python", "-m", "replay", "--surface"]}, "implementation": {"run": ["python", "-m", "replay", "--implementation"]}, "imports": ["from ledger import Entry, Ledger, Store", "from init_proof import setup, teardown"], "init": {"setup": "setup()", "teardown": "teardown()"}, "note": "An out parameter in calls, bound with an expected value, which the surface view gives that value too."}
+{"fn": "Store.__init__", "ctor": {"set": "s"}}
+{"fn": "Ledger.__init__", "pargs": [{"get": "s"}], "ctor": {"set": "l"}}
+{"obj": {"get": "l"}, "fn": "Ledger.add", "pargs": ["j"], "calls": [{"obj": {"get": "s"}, "fn": "Store.put", "pargs": [{"type": "Entry"}]}]}
+{"obj": {"get": "l"}, "fn": "Ledger.add", "pargs": ["k"], "calls": [{"obj": {"get": "s"}, "fn": "Store.put", "pargs": [{"type": "Entry"}]}]}
+{"obj": {"get": "l"}, "fn": "Ledger.key_map", "calls": [{"obj": {"get": "s"}, "fn": "Store.keys_into", "pargs": [{"set": "m", "expected": {"j": true, "k": true}}]}], "result": {"get": "m"}}

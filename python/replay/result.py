@@ -14,6 +14,11 @@ far it got. `Tally` keeps those counts, and the extra diagnostics
 - `Tally.result(failure, expected_interactions)`
 
   The run's result: PASS, or FAIL with `failure`'s fields.
+
+- `Tally.error(reason, message, expected_interactions, interaction)`
+
+  An ERROR the run found, with the counts so far and the record it belongs
+  to.
 """
 
 
@@ -39,4 +44,13 @@ class Tally:
            'checks_skipped': self.checks_skipped}
     if failure is not None:
       out.update(failure)
+    return out
+
+  def error(self, reason, message, expected_interactions, interaction=None):
+    """An ERROR the run found: the counts so far, `reason` and `message`, and `interaction`, the 1-based number of
+    the top-level record it belongs to, when it belongs to one."""
+    out = self.result(None, expected_interactions)
+    out.update({'status': 'ERROR', 'reason': reason, 'message': message})
+    if interaction is not None:
+      out['interaction'] = interaction
     return out

@@ -27,6 +27,8 @@ int Store::merge(const std::map<std::string, int>&) { replay_not_implemented(); 
 
 Tag Store::tag(const std::string&) const { replay_not_implemented(); }
 
+void Store::keys_into(std::map<std::string, bool>&) const { replay_not_implemented(); }
+
 Report::Report() = default;
 
 Ledger::Ledger(Store& store) : store_(store) {}
@@ -64,4 +66,10 @@ int Ledger::report(Report& out) const {
 int Ledger::fresh() const {
   Report r;
   return r.entries;
+}
+
+std::map<std::string, bool> Ledger::key_map() const {
+  std::map<std::string, bool> out;
+  store_.keys_into(out);
+  return out;
 }

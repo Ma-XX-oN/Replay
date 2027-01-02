@@ -219,6 +219,19 @@ def generate(recording, view):
         result_values(chk['result'], g, cbase, False)
     parts(rec, False)
     if not implementation:
+      # The surface view ignores calls, except that a name bound there with an
+      # `expected` value has that value (REPLAY.md "Surface and implementation
+      # views"): recorded, for the engine to bind once the record's call returns.
+      for i, c in enumerate(rec.get('calls', [])):
+        g = parse(full(c['fn']))
+        result = c.get('result')
+        if isinstance(result, dict) and 'set' in result and 'expected' in result and not g['ctor']:
+          add_value(f'{base}c{i}.res', ret_type(g), written(result, 'expected'), False, False, result.get('epsilon'),
+                    True)
+        for n, a in enumerate(c.get('pargs', [])):
+          if isinstance(a, dict) and 'set' in a and 'expected' in a:
+            add_value(f'{base}c{i}.o{n}', arg_type(g, n), written(a, 'expected'), False, False, a.get('epsilon'),
+                      True)
       continue
     entries = list(rec.get('calls', []))
     if result_is_call:

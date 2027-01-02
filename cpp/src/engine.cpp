@@ -44,6 +44,24 @@ std::string run_teardown() {
   return error;
 }
 
+/**
+ * The surface view's names from record `index`'s `calls`, which it otherwise
+ * ignores: each bound with an `expected` value, by a call's result or an out
+ * parameter, has that value, which replay_gen.py writes for it (REPLAY.md
+ * "Surface and implementation views").
+ */
+void bind_recorded_names(const Json& rec, int index) {
+  const Json& calls = rec["calls"];
+  for (size_t i = 0; i < calls.a.size(); ++i) {
+    const Json& c = calls.a[i];
+    std::string base = path_of(index, static_cast<int>(i));
+    if (set_with_value(c["result"])) bind_value(c["result"]["set"].s, recorded_value(base + ".res"));
+    const Json& pargs = c["pargs"];
+    for (size_t j = 0; j < pargs.a.size(); ++j)
+      if (set_with_value(pargs.a[j])) bind_value(pargs.a[j]["set"].s, recorded_value(at(base, ".o", j)));
+  }
+}
+
 /** Makes top-level record `index`'s call, then checks its calls, result, names and checks. */
 void run_record(int index) {
   State& s = st();
@@ -115,6 +133,7 @@ void run_record(int index) {
          nullptr, Json::array());
   }
   if (s.pending.active) unconfirmed();
+  if (!kImplementation) bind_recorded_names(rec, index);
   if (!thrown)
     for (size_t k = 0; k < actual.outs.size(); ++k)
       if (const Json* out = out_form_at(rec, k)) check_out(*out, k, actual.outs[k], Json(), Json::array(), base);

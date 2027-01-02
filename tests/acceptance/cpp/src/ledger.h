@@ -66,6 +66,9 @@ class Store {
   /** @return A tag named key. */
   Tag tag(const std::string& key) const;
 
+  /** @param out Given each key it keeps, mapped to true. */
+  void keys_into(std::map<std::string, bool>& out) const;
+
  private:
   std::map<std::string, Item> entries_;
   Item blank_;
@@ -118,6 +121,9 @@ class Ledger {
 
   /** @return A new Report's count of entries, 0. */
   int fresh() const;
+
+  /** @return The store's keys, each mapped to true. */
+  std::map<std::string, bool> key_map() const;
 
  private:
   Store& store_;
