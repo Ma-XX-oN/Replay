@@ -139,4 +139,7 @@
 {"name": "175 an exception the code under test lets through, surface", "state": "written", "recording": "client-throws", "view": "surface", "expect": {"verified": 5}, "markers": true}
 {"name": "176 the same, implementation: take's real exception passes its hook and once", "state": "written", "recording": "client-throws", "view": "implementation", "expect": {"verified": 9, "real_calls": 4, "played_back": 0}, "markers": true}
 {"name": "177 the same, Pool and Connection skeletons: take's played-back exception", "state": "pool-skeleton", "recording": "client-throws", "view": "implementation", "expect": {"verified": 9, "real_calls": 0, "played_back": 4}, "markers": true}
+{"name": "178 exceptions from a constructor and from copies, surface", "state": "written", "recording": "gate", "view": "surface", "expect": {"verified": 8}, "markers": true}
+{"name": "179 the same, implementation: the next construction and copies after each", "state": "written", "recording": "gate", "view": "implementation", "expect": {"verified": 17, "real_calls": 9, "played_back": 0, "confirmed": 2}, "markers": true}
+{"name": "180 the same, Desk a skeleton: the Desk's badges and filing played back", "state": "desk-skeleton", "recording": "gate", "view": "implementation", "expect": {"verified": 17, "real_calls": 6, "played_back": 3, "confirmed": 2}, "markers": true}
 {"name": "14 production, all written", "kind": "production"}
