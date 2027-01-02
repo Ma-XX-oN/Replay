@@ -144,6 +144,20 @@ class GenerateTest(unittest.TestCase):
     self.assertNotIn('Array::set', surface)
     self.assertIn('("r1c0.a1", nullptr, +[](const void* a)', header)  # checked, not made: the code passes it
 
+  def test_a_constructors_exception_in_calls_is_never_thrown_by_replay(self):
+    # REPLAY.md: constructors are never played back, so the exception a
+    # constructor in calls throws needs no code to throw it, nor a default
+    # constructor for one written as its type; a function's does.
+    lines = [{}, {'fn': 'Gate::Gate()', 'ctor': {'set': 'g'}},
+             {'fn': 'Gate::admit(const std::string&)', 'obj': {'get': 'g'}, 'pargs': [''],
+              'calls': [{'fn': 'Badge::Badge(const std::string&)', 'pargs': [''], 'exception': 'BadBadge'},
+                        {'fn': 'Desk::badge(bool) const', 'obj': {'get': 'g.d'}, 'pargs': [False],
+                         'exception': 'BadBadge'}],
+              'exception': 'BadBadge'}]
+    header = self.generate(lines, 'implementation')
+    self.assertIn('replay::exception<BadBadge>("r1c0.exc", "BadBadge", nullptr)', header)
+    self.assertIn('replay::exception<BadBadge>("r1c1.exc", "BadBadge", +[] { throw BadBadge(); })', header)
+
   def test_the_surface_view_makes_the_names_calls_bind_with_a_value(self):
     # REPLAY.md: the surface view ignores calls, except that a name bound there
     # with an expected value has that value, as a result or an out parameter.

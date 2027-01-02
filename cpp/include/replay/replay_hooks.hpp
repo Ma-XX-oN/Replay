@@ -438,7 +438,14 @@ struct CtorHook {
       }
       const std::array<View, sizeof...(A) + 1> views{view_of<A>(param_of<A>(a))..., View{}};
       CallState call = begin_call(chosen, self, args_json(param_of<A>(a)...), true, views.data());
-      call_original(static_cast<typename HookParamOf<A>::type&&>(a)...);  // constructors always run for real
+      try {
+        call_original(static_cast<typename HookParamOf<A>::type&&>(a)...);  // constructors always run for real
+      } catch (...) {
+        // Checked against the recording's exception, as a function's is, which
+        // also ends the call: unended, it would leave later calls unmatched.
+        if (!call.pass) end_real_exception(call, chosen, std::current_exception());
+        throw;
+      }
       if (!call.pass) end_real(call, Ret{}, self);
       return self;  // some ABIs return `this` from a constructor
     });

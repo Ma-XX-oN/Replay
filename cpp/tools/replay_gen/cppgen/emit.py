@@ -172,8 +172,8 @@ def generate(recording, view):
         add_value(f'{base}.a{i}', t, a, not matched, matched, a.get('epsilon') if isinstance(a, dict) else None)
       elif type_only(a) and not matched:  # Replay passes it: a value of its type, default-built
         add_value(f'{base}.a{i}', t, {'type': a['type'], 'value': []}, True, False)
-    if 'exception' in rec:
-      exceptions[f'{base}.exc'] = exception_entry(f'{base}.exc', rec['exception'], matched)
+    if 'exception' in rec:  # a constructor is never played back, so Replay never throws its exception
+      exceptions[f'{base}.exc'] = exception_entry(f'{base}.exc', rec['exception'], matched and not f['ctor'])
     elif 'result' in rec:
       result_values(rec['result'], f, base, matched)
 
