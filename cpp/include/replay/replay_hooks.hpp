@@ -23,6 +23,10 @@
  * - `run_hooked<R>`, `played_name<R>`
  *
  *   One matched call, run or played back; a result that is a name.
+ *
+ * - `hook_body`
+ *
+ *   A hook's body, which an exception leaves by leave_hook.
  */
 
 #pragma once
@@ -32,6 +36,10 @@
 #include <tuple>
 #include <type_traits>
 #include <vector>
+
+#if defined(_MSC_VER) && defined(_M_ARM64)
+#include <intrin.h>  // _AddressOfReturnAddress
+#endif
 
 #include "replay_calibrated.hpp"
 #include "replay_fact_checks.hpp"
@@ -62,6 +70,37 @@ namespace replay {
 #else
 #define REPLAY_HOOK_ENTRY
 #endif
+
+// Where a replacement function's return address is, for leave_hook, taken in
+// the replacement's own frame. On arm64 the return address arrives in the
+// link register, which the replacement saves in its frame record; on x86-64
+// it's on the stack where the call put it, which frida-gum's CPU context
+// records, so leave_hook finds it there.
+#if defined(__aarch64__) || defined(_M_ARM64)
+#if defined(_MSC_VER)
+#define REPLAY_HOOK_RETURN_SLOT() _AddressOfReturnAddress()
+#else
+#define REPLAY_HOOK_RETURN_SLOT() (static_cast<void**>(__builtin_frame_address(0)) + 1)
+#endif
+#else
+#define REPLAY_HOOK_RETURN_SLOT() nullptr
+#endif
+
+/**
+ * A hook's body, which its replacement function runs; `return_slot` is
+ * REPLAY_HOOK_RETURN_SLOT() there. An exception leaving it leaves the hook by
+ * leave_hook, as a return would have left it through frida-gum's trampoline.
+ */
+template <class F>
+decltype(auto) hook_body(void* return_slot, F&& body) {
+  const unsigned depth = enter_hook();
+  try {
+    return body();
+  } catch (...) {
+    leave_hook(depth, return_slot);
+    throw;
+  }
+}
 
 /** Whether a hook reads where an R it returns lands (run_hooked): a class returned by value, not a value Replay writes. */
 template <class R>
@@ -273,14 +312,16 @@ struct Hook<P, R (C::*)(A...)> {
 #endif
 
   REPLAY_HOOK_ENTRY R replacement(typename HookParamOf<A>::type... a) {
-    const std::array<View, sizeof...(A) + 1> views{view_of<A>(param_of<A>(a))..., View{}};
-    return run_hooked<R>(
-        id, this, args_json(param_of<A>(a)...), views.data(),
-        [&]() -> R { return call_original(static_cast<typename HookParamOf<A>::type&&>(a)...); },
-        [&](const CallState& call, bool real) {
-          after_params<A...>(call, real, param_of<A>(a)...);
-          if (!real) destroy_played_back<A...>(param_of<A>(a)...);
-        });
+    return hook_body(REPLAY_HOOK_RETURN_SLOT(), [&]() -> R {
+      const std::array<View, sizeof...(A) + 1> views{view_of<A>(param_of<A>(a))..., View{}};
+      return run_hooked<R>(
+          id, this, args_json(param_of<A>(a)...), views.data(),
+          [&]() -> R { return call_original(static_cast<typename HookParamOf<A>::type&&>(a)...); },
+          [&](const CallState& call, bool real) {
+            after_params<A...>(call, real, param_of<A>(a)...);
+            if (!real) destroy_played_back<A...>(param_of<A>(a)...);
+          });
+    });
   }
 };
 
@@ -296,14 +337,16 @@ struct Hook<P, R (C::*)(A...) const> {
 #endif
 
   REPLAY_HOOK_ENTRY R replacement(typename HookParamOf<A>::type... a) const {
-    const std::array<View, sizeof...(A) + 1> views{view_of<A>(param_of<A>(a))..., View{}};
-    return run_hooked<R>(
-        id, this, args_json(param_of<A>(a)...), views.data(),
-        [&]() -> R { return call_original(static_cast<typename HookParamOf<A>::type&&>(a)...); },
-        [&](const CallState& call, bool real) {
-          after_params<A...>(call, real, param_of<A>(a)...);
-          if (!real) destroy_played_back<A...>(param_of<A>(a)...);
-        });
+    return hook_body(REPLAY_HOOK_RETURN_SLOT(), [&]() -> R {
+      const std::array<View, sizeof...(A) + 1> views{view_of<A>(param_of<A>(a))..., View{}};
+      return run_hooked<R>(
+          id, this, args_json(param_of<A>(a)...), views.data(),
+          [&]() -> R { return call_original(static_cast<typename HookParamOf<A>::type&&>(a)...); },
+          [&](const CallState& call, bool real) {
+            after_params<A...>(call, real, param_of<A>(a)...);
+            if (!real) destroy_played_back<A...>(param_of<A>(a)...);
+          });
+    });
   }
 };
 
@@ -314,14 +357,16 @@ struct Hook<P, R (*)(A...)> {
   static inline R (*original)(typename HookParamOf<A>::type...) = nullptr;
 
   REPLAY_HOOK_ENTRY static R replacement(typename HookParamOf<A>::type... a) {
-    const std::array<View, sizeof...(A) + 1> views{view_of<A>(param_of<A>(a))..., View{}};
-    return run_hooked<R>(
-        id, nullptr, args_json(param_of<A>(a)...), views.data(),
-        [&]() -> R { return original(static_cast<typename HookParamOf<A>::type&&>(a)...); },
-        [&](const CallState& call, bool real) {
-          after_params<A...>(call, real, param_of<A>(a)...);
-          if (!real) destroy_played_back<A...>(param_of<A>(a)...);
-        });
+    return hook_body(REPLAY_HOOK_RETURN_SLOT(), [&]() -> R {
+      const std::array<View, sizeof...(A) + 1> views{view_of<A>(param_of<A>(a))..., View{}};
+      return run_hooked<R>(
+          id, nullptr, args_json(param_of<A>(a)...), views.data(),
+          [&]() -> R { return original(static_cast<typename HookParamOf<A>::type&&>(a)...); },
+          [&](const CallState& call, bool real) {
+            after_params<A...>(call, real, param_of<A>(a)...);
+            if (!real) destroy_played_back<A...>(param_of<A>(a)...);
+          });
+    });
   }
 };
 
@@ -380,21 +425,23 @@ struct CtorHook {
 
   // By-value arguments are passed on as they came, as for a method's hook.
   REPLAY_HOOK_ENTRY void* replacement(typename HookParamOf<A>::type... a) {
-    void* self = this;
-    const char* chosen = nullptr;
-    if (!passing()) {
-      int kind = new_id || new_array_id ? made_by_new(self, CtorTargets<C, A...>::addrs, 4) : 0;
-      chosen = kind == 1 ? new_id : kind == 2 ? new_array_id : id;
-    }
-    if (!chosen) {  // not matched: an API's inside, Replay's own, or a form the recording doesn't name
-      call_original(static_cast<typename HookParamOf<A>::type&&>(a)...);
-      return self;
-    }
-    const std::array<View, sizeof...(A) + 1> views{view_of<A>(param_of<A>(a))..., View{}};
-    CallState call = begin_call(chosen, self, args_json(param_of<A>(a)...), true, views.data());
-    call_original(static_cast<typename HookParamOf<A>::type&&>(a)...);  // constructors always run for real
-    if (!call.pass) end_real(call, Ret{}, self);
-    return self;  // some ABIs return `this` from a constructor
+    return hook_body(REPLAY_HOOK_RETURN_SLOT(), [&]() -> void* {
+      void* self = this;
+      const char* chosen = nullptr;
+      if (!passing()) {
+        int kind = new_id || new_array_id ? made_by_new(self, CtorTargets<C, A...>::addrs, 4) : 0;
+        chosen = kind == 1 ? new_id : kind == 2 ? new_array_id : id;
+      }
+      if (!chosen) {  // not matched: an API's inside, Replay's own, or a form the recording doesn't name
+        call_original(static_cast<typename HookParamOf<A>::type&&>(a)...);
+        return self;
+      }
+      const std::array<View, sizeof...(A) + 1> views{view_of<A>(param_of<A>(a))..., View{}};
+      CallState call = begin_call(chosen, self, args_json(param_of<A>(a)...), true, views.data());
+      call_original(static_cast<typename HookParamOf<A>::type&&>(a)...);  // constructors always run for real
+      if (!call.pass) end_real(call, Ret{}, self);
+      return self;  // some ABIs return `this` from a constructor
+    });
   }
 };
 
@@ -414,9 +461,11 @@ struct CopyCtorHook {
 #endif
 
   REPLAY_HOOK_ENTRY void* replacement(Source other) {
-    call_original(static_cast<Source>(other));
-    constructed(Move, this, &other);
-    return this;
+    return hook_body(REPLAY_HOOK_RETURN_SLOT(), [&]() -> void* {
+      call_original(static_cast<Source>(other));
+      constructed(Move, this, &other);
+      return this;
+    });
   }
 };
 
@@ -506,9 +555,11 @@ struct AssignHook {
 #endif
 
   REPLAY_HOOK_ENTRY T& replacement(Source other) {
-    T& result = call_original(static_cast<Source>(other));
-    assigned(Move, this, &other);  // after the assignment, so that checks see the result
-    return result;
+    return hook_body(REPLAY_HOOK_RETURN_SLOT(), [&]() -> T& {
+      T& result = call_original(static_cast<Source>(other));
+      assigned(Move, this, &other);  // after the assignment, so that checks see the result
+      return result;
+    });
   }
 };
 

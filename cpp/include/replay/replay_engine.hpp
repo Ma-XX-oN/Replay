@@ -16,6 +16,10 @@
  *
  *   A hooked call, matched, run and checked.
  *
+ * - `enter_hook`, `leave_hook`
+ *
+ *   A hook an exception leaves.
+ *
  * - `played_value`, `played_object`, `out_real`, `out_played`
  *
  *   A played-back call's result and out parameters.
@@ -123,6 +127,17 @@ const void* return_slot(int where);
 int made_by_new(const void* self, void* const* ctors, std::size_t n);
 /** Whether hooks pass calls straight through now: an API's inside, init, teardown or Replay's own call. */
 bool passing();
+/** intercept.cpp: frida-gum's invocation depth as a hook is entered, its own entry the newest (leave_hook). */
+unsigned enter_hook();
+/**
+ * intercept.cpp: before an exception leaves a hook entered at `depth`, drops
+ * the entries of hooks it passed below this one, puts the caller's return
+ * address back where frida-gum put its trampoline's, and drops the hook's own
+ * entry, as the trampoline would have on a return. `return_slot` is where the
+ * hook saved the return address on arm64 (REPLAY_HOOK_RETURN_SLOT); on x86-64
+ * frida-gum's CPU context says where it is.
+ */
+void leave_hook(unsigned depth, void* return_slot);
 #endif
 /** A copy or move assignment of a type a recording copies or moves into a name. */
 void assigned(bool move, const void* target, const void* source);

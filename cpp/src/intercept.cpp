@@ -431,6 +431,41 @@ const void* return_slot(int where) {
   return reinterpret_cast<const void*>(register_value(ic->cpu_context, where));
 }
 
+unsigned enter_hook() {
+  unsigned depth = 0;
+  gum_interceptor_save(&depth);
+  return depth;
+}
+
+void leave_hook(unsigned depth, void* return_slot) {
+  gum_interceptor_restore(&depth);  // the hooks below this one that the exception passed: this one's entry is the newest
+  // frida-gum traps a replaced function's return: as the call arrives, it
+  // puts its leave trampoline's address in place of the return address, and
+  // the trampoline drops the hook's invocation entry as the hook returns.
+  // An exception skips the trampoline. The entry left behind makes frida-gum
+  // take the next call to the function for the hook calling the original,
+  // and pass it by; and on Linux x86-64, libgcc's unwinder reads the
+  // caller's rules at the trampoline's address, which lies outside the
+  // caller, and can't go past it (frida-gum's unwind broker translates the
+  // address only where the caller is looked up and where the personality
+  // routine reads it). So the hook puts the return address back and drops
+  // its entry itself.
+  GumInvocationContext* ic = gum_interceptor_get_current_invocation();
+  if (!ic) return;
+#if defined(__x86_64__) || defined(_M_X64)
+  (void)return_slot;
+  auto* slot = reinterpret_cast<gpointer*>(sp_of(ic->cpu_context));  // where the call put the return address
+#else
+  auto* slot = static_cast<gpointer*>(return_slot);  // where the hook saved the link register
+#endif
+  if (!slot) return;
+  gpointer real = gum_invocation_stack_translate(gum_interceptor_get_current_stack(), *slot);
+  if (real == *slot) return;  // no trampoline there: leave frida-gum's bookkeeping as it is
+  *slot = real;
+  unsigned below = depth - 1;
+  gum_interceptor_restore(&below);  // the hook's own entry
+}
+
 namespace {
 
 SetjmpMark* fact_mark = nullptr;  // fact_registers' place to come back to
